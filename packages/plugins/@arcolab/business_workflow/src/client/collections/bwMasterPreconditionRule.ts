@@ -35,6 +35,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'state',
+      collectionName: 'bw_master_precondition_rule',
       target: 'bw_master_state',
       foreignKey: 'state_id',
       interface: 'm2o',

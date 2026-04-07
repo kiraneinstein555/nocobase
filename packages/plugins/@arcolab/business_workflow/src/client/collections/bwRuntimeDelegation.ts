@@ -14,6 +14,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'task',
+      collectionName: 'bw_runtime_delegation',
       target: 'bw_runtime_task',
       foreignKey: 'task_id',
       interface: 'm2o',

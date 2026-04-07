@@ -36,16 +36,16 @@ const taskFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
   { name: 'state', title: 'State', isAssociation: true },
   { name: 'assigned_group', title: 'Assigned Group' },
-  { name: 'assigned_to', title: 'Assigned To', showInTable: false },
+  { name: 'assigned_to', title: 'Assigned To' },
   { name: 'status', title: 'Status', width: 130 },
 ];
 
 // ── bw_runtime_state_transition ──────────────────────────────────────────────
 const stateTransitionFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
-  { name: 'from_state_id', title: 'From State', showInTable: false },
-  { name: 'to_state_id', title: 'To State', showInTable: false },
-  { name: 'user_id', title: 'User', showInTable: false },
+  { name: 'from_state_id', title: 'From State' },
+  { name: 'to_state_id', title: 'To State' },
+  { name: 'user_id', title: 'User' },
   { name: 'trigger_type', title: 'Trigger Type', width: 130 },
   { name: 'comment', title: 'Comment', width: 200 },
 ];
@@ -53,12 +53,12 @@ const stateTransitionFields: CrudField[] = [
 // ── bw_runtime_exception ─────────────────────────────────────────────────────
 const exceptionFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
-  { name: 'state_id', title: 'State', showInTable: false },
+  { name: 'state_id', title: 'State' },
   { name: 'decision', title: 'Decision', width: 150 },
   { name: 'justification', title: 'Justification', width: 200 },
-  { name: 'deviation_fields', title: 'Deviation Fields', showInTable: false },
-  { name: 'return_state_id', title: 'Return State', showInTable: false },
-  { name: 'created_by', title: 'Created By', showInTable: false },
+  { name: 'deviation_fields', title: 'Deviation Fields' },
+  { name: 'return_state_id', title: 'Return State' },
+  { name: 'created_by', title: 'Created By' },
 ];
 
 // ── bw_runtime_audit ─────────────────────────────────────────────────────────
@@ -66,9 +66,9 @@ const auditFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
   { name: 'event_type', title: 'Event Type' },
   { name: 'timestamp', title: 'Timestamp', width: 180 },
-  { name: 'user_id', title: 'User ID', showInTable: false },
-  { name: 'details', title: 'Details', showInTable: false },
-  { name: 'esign_hash', title: 'E-Sign Hash', showInTable: false },
+  { name: 'user_id', title: 'User ID' },
+  { name: 'details', title: 'Details' },
+  { name: 'esign_hash', title: 'E-Sign Hash' },
 ];
 
 // ── bw_runtime_delegation ────────────────────────────────────────────────────
@@ -78,7 +78,7 @@ const delegationFields: CrudField[] = [
   { name: 'delegated_to', title: 'Delegated To' },
   { name: 'start_at', title: 'Start At', width: 180 },
   { name: 'end_at', title: 'End At', width: 180 },
-  { name: 'reason', title: 'Reason', showInTable: false },
+  { name: 'reason', title: 'Reason' },
 ];
 
 export const RuntimeLayerPage: React.FC = () => {
@@ -87,7 +87,7 @@ export const RuntimeLayerPage: React.FC = () => {
       items={[
         {
           key: 'instance',
-          label: 'Instances',
+          label: 'Instance',
           icon: <AppstoreOutlined />,
           children: (
             <CollectionCRUD collectionName="bw_runtime_instance" collections={allCollections} fields={instanceFields} />
@@ -95,7 +95,7 @@ export const RuntimeLayerPage: React.FC = () => {
         },
         {
           key: 'task',
-          label: 'Tasks',
+          label: 'Task',
           icon: <CheckCircleOutlined />,
           children: (
             <CollectionCRUD collectionName="bw_runtime_task" collections={allCollections} fields={taskFields} />
@@ -103,7 +103,7 @@ export const RuntimeLayerPage: React.FC = () => {
         },
         {
           key: 'stateTransition',
-          label: 'Transitions',
+          label: 'State Transition',
           icon: <SwapOutlined />,
           children: (
             <CollectionCRUD
@@ -115,7 +115,7 @@ export const RuntimeLayerPage: React.FC = () => {
         },
         {
           key: 'exception',
-          label: 'Exceptions',
+          label: 'Exception',
           icon: <WarningOutlined />,
           children: (
             <CollectionCRUD
@@ -127,7 +127,7 @@ export const RuntimeLayerPage: React.FC = () => {
         },
         {
           key: 'audit',
-          label: 'Audit Logs',
+          label: 'Audit',
           icon: <FileSearchOutlined />,
           children: (
             <CollectionCRUD collectionName="bw_runtime_audit" collections={allCollections} fields={auditFields} />
@@ -135,7 +135,7 @@ export const RuntimeLayerPage: React.FC = () => {
         },
         {
           key: 'delegation',
-          label: 'Delegations',
+          label: 'Delegation',
           icon: <TeamOutlined />,
           children: (
             <CollectionCRUD

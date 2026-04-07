@@ -34,6 +34,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'version',
+      collectionName: 'bw_master_parallel_group',
       target: 'bw_master_version',
       foreignKey: 'version_id',
       interface: 'm2o',

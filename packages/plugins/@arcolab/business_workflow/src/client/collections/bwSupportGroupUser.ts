@@ -14,6 +14,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'group',
+      collectionName: 'bw_support_group_user',
       target: 'bw_support_group',
       foreignKey: 'groupId',
       interface: 'm2o',
@@ -28,6 +29,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'user',
+      collectionName: 'bw_support_group_user',
       target: 'users',
       foreignKey: 'userId',
       interface: 'm2o',

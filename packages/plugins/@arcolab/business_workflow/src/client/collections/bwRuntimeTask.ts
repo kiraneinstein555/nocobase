@@ -14,6 +14,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'instance',
+      collectionName: 'bw_runtime_task',
       target: 'bw_runtime_instance',
       foreignKey: 'instance_id',
       interface: 'm2o',
@@ -27,6 +28,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'state',
+      collectionName: 'bw_runtime_task',
       target: 'bw_master_state',
       foreignKey: 'state_id',
       interface: 'm2o',
@@ -40,6 +42,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'assigned_group',
+      collectionName: 'bw_runtime_task',
       target: 'bw_support_group',
       foreignKey: 'assigned_group_id',
       interface: 'm2o',

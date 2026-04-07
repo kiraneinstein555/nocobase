@@ -57,6 +57,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'definition',
+      collectionName: 'bw_runtime_instance',
       target: 'bw_master_definition',
       foreignKey: 'definition_id',
       interface: 'm2o',
@@ -70,6 +71,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'version',
+      collectionName: 'bw_runtime_instance',
       target: 'bw_master_version',
       foreignKey: 'version_id',
       interface: 'm2o',

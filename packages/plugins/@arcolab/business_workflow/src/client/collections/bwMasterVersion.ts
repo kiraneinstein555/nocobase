@@ -32,6 +32,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'definition',
+      collectionName: 'bw_master_version',
       target: 'bw_master_definition',
       foreignKey: 'definition_id',
       interface: 'm2o',

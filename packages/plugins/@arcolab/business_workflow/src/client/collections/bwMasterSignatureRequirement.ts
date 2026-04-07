@@ -36,6 +36,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'state',
+      collectionName: 'bw_master_signature_requirement',
       target: 'bw_master_state',
       foreignKey: 'state_id',
       interface: 'm2o',
@@ -49,6 +50,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'version',
+      collectionName: 'bw_master_signature_requirement',
       target: 'bw_master_version',
       foreignKey: 'version_id',
       interface: 'm2o',

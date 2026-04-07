@@ -18,8 +18,8 @@ import { allCollections } from '../collections';
 const groupFields: CrudField[] = [
   { name: 'name', title: 'Group Name' },
   { name: 'description', title: 'Description', width: 200 },
-  { name: 'isa95_scope', title: 'ISA-95 Scope', showInTable: false },
-  { name: 'designation_rule', title: 'Designation Rule', showInTable: false },
+  { name: 'isa95_scope', title: 'ISA-95 Scope' },
+  { name: 'designation_rule', title: 'Designation Rule' },
 ];
 
 // ── bw_support_role_mapping ──────────────────────────────────────────────────
@@ -33,7 +33,7 @@ const roleMappingFields: CrudField[] = [
 // ── bw_support_timer_job ─────────────────────────────────────────────────────
 const timerJobFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
-  { name: 'state_id', title: 'State', showInTable: false },
+  { name: 'state_id', title: 'State' },
   { name: 'job_type', title: 'Job Type' },
   { name: 'trigger_at', title: 'Trigger At', width: 180 },
   { name: 'status', title: 'Status', width: 120 },
@@ -51,7 +51,7 @@ export const SupportLayerPage: React.FC = () => {
       items={[
         {
           key: 'group',
-          label: 'Groups',
+          label: 'Group',
           icon: <DeploymentUnitOutlined />,
           children: (
             <CollectionCRUD collectionName="bw_support_group" collections={allCollections} fields={groupFields} />
@@ -71,7 +71,7 @@ export const SupportLayerPage: React.FC = () => {
         },
         {
           key: 'timerJob',
-          label: 'SLA Events',
+          label: 'Timer Job',
           icon: <HourglassOutlined />,
           children: (
             <CollectionCRUD
@@ -82,8 +82,8 @@ export const SupportLayerPage: React.FC = () => {
           ),
         },
         {
-          key: 'groupUser',
-          label: 'State History',
+          key: 'groupuser',
+          label: 'Group User',
           icon: <ClockCircleOutlined />,
           children: (
             <CollectionCRUD

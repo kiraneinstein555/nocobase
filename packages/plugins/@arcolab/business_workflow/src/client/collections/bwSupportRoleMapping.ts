@@ -14,6 +14,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'user',
+      collectionName: 'bw_support_role_mapping',
       target: 'users',
       foreignKey: 'user_id',
       interface: 'm2o',

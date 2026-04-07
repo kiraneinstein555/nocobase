@@ -26,7 +26,7 @@ import { allCollections } from '../collections';
 const definitionFields: CrudField[] = [
   { name: 'name', title: 'Name' },
   { name: 'code', title: 'Code' },
-  { name: 'description', title: 'Description', width: 200, showInTable: false },
+  { name: 'description', title: 'Description', width: 200 },
   { name: 'status', title: 'Status', width: 120 },
 ];
 
@@ -35,7 +35,7 @@ const versionFields: CrudField[] = [
   { name: 'definition', title: 'Definition', isAssociation: true },
   { name: 'version_number', title: 'Version Number', width: 130 },
   { name: 'is_active', title: 'Is Active', width: 100 },
-  { name: 'config_snapshot', title: 'Config Snapshot', width: 200, showInTable: false },
+  { name: 'config_snapshot', title: 'Config Snapshot', width: 200 },
 ];
 
 // ── bw_master_state ──────────────────────────────────────────────────────────
@@ -47,7 +47,7 @@ const stateFields: CrudField[] = [
   { name: 'is_start', title: 'Start', width: 80 },
   { name: 'is_end', title: 'End', width: 80 },
   { name: 'assigned_group', title: 'Assigned Group', isAssociation: true },
-  { name: 'permissions', title: 'Permissions', showInTable: false },
+  { name: 'permissions', title: 'Permissions' },
 ];
 
 // ── bw_master_parallel_group ─────────────────────────────────────────────────
@@ -68,7 +68,7 @@ const notificationRuleFields: CrudField[] = [
 const preconditionRuleFields: CrudField[] = [
   { name: 'state', title: 'State', isAssociation: true },
   { name: 'rule_type', title: 'Rule Type' },
-  { name: 'rule_expression', title: 'Expression', width: 250, showInTable: false },
+  { name: 'rule_expression', title: 'Expression', width: 250 },
 ];
 
 // ── bw_master_signature_requirement ──────────────────────────────────────────
@@ -113,7 +113,7 @@ export const MasterLayerPage: React.FC = () => {
         },
         {
           key: 'parallelGroup',
-          label: 'Parallel Block',
+          label: 'Parallel Group',
           icon: <SplitCellsOutlined />,
           children: (
             <CollectionCRUD
@@ -125,7 +125,7 @@ export const MasterLayerPage: React.FC = () => {
         },
         {
           key: 'notificationRule',
-          label: 'Notifications',
+          label: 'Notification Rule',
           icon: <BellOutlined />,
           children: (
             <CollectionCRUD
@@ -137,7 +137,7 @@ export const MasterLayerPage: React.FC = () => {
         },
         {
           key: 'preconditionRule',
-          label: 'Scope Rules',
+          label: 'Precondition Rule',
           icon: <ProfileOutlined />,
           children: (
             <CollectionCRUD
@@ -149,7 +149,7 @@ export const MasterLayerPage: React.FC = () => {
         },
         {
           key: 'signatureRequirement',
-          label: 'Signatures',
+          label: 'Signature Requirement',
           icon: <EditOutlined />,
           children: (
             <CollectionCRUD

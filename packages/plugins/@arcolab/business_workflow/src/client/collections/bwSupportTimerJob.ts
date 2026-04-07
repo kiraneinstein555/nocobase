@@ -14,6 +14,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'instance',
+      collectionName: 'bw_support_timer_job',
       target: 'bw_runtime_instance',
       foreignKey: 'instance_id',
       interface: 'm2o',

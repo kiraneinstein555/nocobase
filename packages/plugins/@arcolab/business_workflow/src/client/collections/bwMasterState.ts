@@ -50,6 +50,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'assigned_group',
+      collectionName: 'bw_master_state',
       target: 'bw_support_group',
       foreignKey: 'assigned_group_id',
       interface: 'm2o',
@@ -63,6 +64,7 @@ export default {
     {
       type: 'belongsTo',
       name: 'version',
+      collectionName: 'bw_master_state',
       target: 'bw_master_version',
       foreignKey: 'version_id',
       interface: 'm2o',
