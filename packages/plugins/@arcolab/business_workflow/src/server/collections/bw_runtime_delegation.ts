@@ -1,0 +1,29 @@
+/**
+ * This file is part of the NocoBase (R) project.
+ * Copyright (c) 2020-2024 NocoBase Co., Ltd.
+ * Authors: NocoBase Team.
+ *
+ * This project is dual-licensed under AGPL-3.0 and NocoBase Commercial License.
+ * For more information, please refer to: https://www.nocobase.com/agreement.
+ */
+
+import { defineCollection } from '@nocobase/database';
+
+export default defineCollection({
+  name: 'bw_runtime_delegation',
+  title: 'Delegations',
+  fields: [
+    { type: 'uuid', name: 'id', primaryKey: true, autoFill: true },
+    {
+      type: 'belongsTo',
+      name: 'task',
+      target: 'bw_runtime_task',
+      foreignKey: 'task_id',
+    },
+    { type: 'uuid', name: 'delegated_by' },
+    { type: 'uuid', name: 'delegated_to' },
+    { type: 'datetime', name: 'start_at' },
+    { type: 'datetime', name: 'end_at' },
+    { type: 'text', name: 'reason' },
+  ],
+});

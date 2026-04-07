@@ -1,0 +1,84 @@
+/**
+ * This file is part of the NocoBase (R) project.
+ * Copyright (c) 2020-2024 NocoBase Co., Ltd.
+ * Authors: NocoBase Team.
+ *
+ * This project is dual-licensed under AGPL-3.0 and NocoBase Commercial License.
+ * For more information, please refer to: https://www.nocobase.com/agreement.
+ */
+
+export default {
+  name: 'bw_runtime_instance',
+  title: 'Workflow Instances',
+  fields: [
+    {
+      type: 'string',
+      name: 'collection_name',
+      interface: 'input',
+      uiSchema: { type: 'string', title: 'Collection Name', 'x-component': 'Input' },
+    },
+    {
+      type: 'string',
+      name: 'record_id',
+      interface: 'input',
+      uiSchema: { type: 'string', title: 'Record ID', 'x-component': 'Input' },
+    },
+    {
+      type: 'string',
+      name: 'status',
+      interface: 'select',
+      uiSchema: {
+        type: 'string',
+        title: 'Status',
+        'x-component': 'Select',
+        enum: [
+          { label: 'In Progress', value: 'in_progress' },
+          { label: 'Approved', value: 'approved' },
+          { label: 'Rejected', value: 'rejected' },
+          { label: 'Cancelled', value: 'cancelled' },
+          { label: 'Exception', value: 'exception' },
+        ],
+      },
+    },
+    {
+      type: 'string',
+      name: 'mode',
+      interface: 'select',
+      uiSchema: {
+        type: 'string',
+        title: 'Mode',
+        'x-component': 'Select',
+        enum: [
+          { label: 'Dry Run', value: 'dry_run' },
+          { label: 'Enforced', value: 'enforced' },
+        ],
+      },
+    },
+    {
+      type: 'belongsTo',
+      name: 'definition',
+      target: 'bw_master_definition',
+      foreignKey: 'definition_id',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'Definition',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'name', value: 'id' } },
+      },
+    },
+    {
+      type: 'belongsTo',
+      name: 'version',
+      target: 'bw_master_version',
+      foreignKey: 'version_id',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'Version',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'version_number', value: 'id' } },
+      },
+    },
+  ],
+};
