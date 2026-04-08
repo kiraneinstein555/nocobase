@@ -37,6 +37,8 @@ const versionFields: CrudField[] = [
   { name: 'version_number', title: 'Version Number', width: 130 },
   { name: 'is_active', title: 'Is Active', width: 100 },
   { name: 'config_snapshot', title: 'Config Snapshot', width: 200 },
+  { name: 'activatedByUser', title: 'Activated By', isAssociation: true },
+  { name: 'activated_at', title: 'Activated At', width: 160 },
 ];
 
 // ── bw_master_state ──────────────────────────────────────────────────────────
