@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { Tabs } from 'antd';
-import { DeploymentUnitOutlined, TeamOutlined, HourglassOutlined, ClockCircleOutlined } from '@ant-design/icons';
+import { DeploymentUnitOutlined, UsergroupAddOutlined, TeamOutlined, HourglassOutlined } from '@ant-design/icons';
 import { CollectionCRUD } from '../components/CollectionCRUD';
 import { CrudField } from '../schemas/crudSchema';
 import { allCollections } from '../collections';
@@ -33,7 +33,7 @@ const roleMappingFields: CrudField[] = [
 // ── bw_support_timer_job ─────────────────────────────────────────────────────
 const timerJobFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
-  { name: 'state_id', title: 'State' },
+  { name: 'state', title: 'State', isAssociation: true },
   { name: 'job_type', title: 'Job Type' },
   { name: 'trigger_at', title: 'Trigger At', width: 180 },
   { name: 'status', title: 'Status', width: 120 },
@@ -43,6 +43,7 @@ const timerJobFields: CrudField[] = [
 const groupUserFields: CrudField[] = [
   { name: 'group', title: 'Group', isAssociation: true },
   { name: 'user', title: 'User', isAssociation: true },
+  { name: 'job_type', title: 'Job Type', width: 150 },
 ];
 
 export const SupportLayerPage: React.FC = () => {
@@ -50,11 +51,23 @@ export const SupportLayerPage: React.FC = () => {
     <Tabs
       items={[
         {
-          key: 'group',
-          label: 'Group',
+          key: 'supportGroup',
+          label: 'Support Group',
           icon: <DeploymentUnitOutlined />,
           children: (
             <CollectionCRUD collectionName="bw_support_group" collections={allCollections} fields={groupFields} />
+          ),
+        },
+        {
+          key: 'groupUsers',
+          label: 'Group Users',
+          icon: <UsergroupAddOutlined />,
+          children: (
+            <CollectionCRUD
+              collectionName="bw_support_group_user"
+              collections={allCollections}
+              fields={groupUserFields}
+            />
           ),
         },
         {
@@ -78,18 +91,6 @@ export const SupportLayerPage: React.FC = () => {
               collectionName="bw_support_timer_job"
               collections={allCollections}
               fields={timerJobFields}
-            />
-          ),
-        },
-        {
-          key: 'groupuser',
-          label: 'Group User',
-          icon: <ClockCircleOutlined />,
-          children: (
-            <CollectionCRUD
-              collectionName="bw_support_group_user"
-              collections={allCollections}
-              fields={groupUserFields}
             />
           ),
         },

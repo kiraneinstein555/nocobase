@@ -37,5 +37,6 @@ export default defineCollection({
       interface: 'recordPicker',
       uiSchema: { title: 'State' },
     },
+    { type: 'date', name: 'created_at' },
   ],
 });

@@ -14,8 +14,12 @@ export default {
     {
       type: 'string',
       name: 'collection_name',
-      interface: 'input',
-      uiSchema: { type: 'string', title: 'Collection Name', 'x-component': 'Input' },
+      interface: 'select',
+      uiSchema: {
+        type: 'string',
+        title: 'Collection Name',
+        'x-component': 'CollectionNameSelect',
+      },
     },
     {
       type: 'string',
@@ -81,6 +85,68 @@ export default {
         'x-component': 'AssociationField',
         'x-component-props': { multiple: false, fieldNames: { label: 'version_number', value: 'id' } },
       },
+    },
+    {
+      type: 'belongsTo',
+      name: 'currentState',
+      collectionName: 'bw_runtime_instance',
+      target: 'bw_master_state',
+      foreignKey: 'current_state_id',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'Current State',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'name', value: 'id' } },
+      },
+    },
+    {
+      type: 'belongsTo',
+      name: 'startedByUser',
+      collectionName: 'bw_runtime_instance',
+      target: 'users',
+      foreignKey: 'started_by',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'Started By',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'nickname', value: 'id' } },
+      },
+    },
+    {
+      type: 'datetime',
+      name: 'started_at',
+      interface: 'datetime',
+      uiSchema: {
+        type: 'string',
+        title: 'Started At',
+        'x-component': 'DatePicker',
+        'x-component-props': { showTime: true },
+      },
+    },
+    {
+      type: 'datetime',
+      name: 'ended_at',
+      interface: 'datetime',
+      uiSchema: {
+        type: 'string',
+        title: 'Ended At',
+        'x-component': 'DatePicker',
+        'x-component-props': { showTime: true },
+      },
+    },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
+    {
+      type: 'date',
+      name: 'updated_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Updated At', 'x-component': 'DatePicker', 'x-read-pretty': true },
     },
   ],
 };

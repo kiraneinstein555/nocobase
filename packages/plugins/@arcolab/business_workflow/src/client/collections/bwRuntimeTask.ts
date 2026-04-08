@@ -54,10 +54,18 @@ export default {
       },
     },
     {
-      type: 'uuid',
-      name: 'assigned_to',
-      interface: 'input',
-      uiSchema: { type: 'string', title: 'Assigned To', 'x-component': 'Input' },
+      type: 'belongsTo',
+      name: 'assignee',
+      collectionName: 'bw_runtime_task',
+      target: 'users',
+      foreignKey: 'assigned_to',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'Assigned To',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'nickname', value: 'id' } },
+      },
     },
     {
       type: 'string',
@@ -74,6 +82,34 @@ export default {
           { label: 'Rejected', value: 'rejected' },
         ],
       },
+    },
+    {
+      type: 'datetime',
+      name: 'opened_at',
+      interface: 'datetime',
+      uiSchema: {
+        type: 'string',
+        title: 'Opened At',
+        'x-component': 'DatePicker',
+        'x-component-props': { showTime: true },
+      },
+    },
+    {
+      type: 'datetime',
+      name: 'closed_at',
+      interface: 'datetime',
+      uiSchema: {
+        type: 'string',
+        title: 'Closed At',
+        'x-component': 'DatePicker',
+        'x-component-props': { showTime: true },
+      },
+    },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
     },
   ],
 };

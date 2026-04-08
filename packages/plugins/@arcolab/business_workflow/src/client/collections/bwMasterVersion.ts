@@ -43,5 +43,42 @@ export default {
         'x-component-props': { multiple: false, fieldNames: { label: 'name', value: 'id' } },
       },
     },
+    {
+      type: 'belongsTo',
+      name: 'activatedByUser',
+      collectionName: 'bw_master_version',
+      target: 'users',
+      foreignKey: 'activated_by',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'Activated By',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'nickname', value: 'id' } },
+      },
+    },
+    {
+      type: 'datetime',
+      name: 'activated_at',
+      interface: 'datetime',
+      uiSchema: {
+        type: 'string',
+        title: 'Activated At',
+        'x-component': 'DatePicker',
+        'x-component-props': { showTime: true },
+      },
+    },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
+    {
+      type: 'date',
+      name: 'updated_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Updated At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
   ],
 };

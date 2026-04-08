@@ -75,5 +75,46 @@ export default {
         'x-component-props': { multiple: false, fieldNames: { label: 'version_number', value: 'id' } },
       },
     },
+    {
+      type: 'string',
+      name: 'comment_rule',
+      interface: 'select',
+      uiSchema: {
+        type: 'string',
+        title: 'Comment Rule',
+        'x-component': 'Select',
+        enum: [
+          { label: 'Optional', value: 'optional' },
+          { label: 'Mandatory', value: 'mandatory' },
+          { label: 'None', value: 'none' },
+        ],
+      },
+    },
+    {
+      type: 'belongsTo',
+      name: 'parallelGroup',
+      collectionName: 'bw_master_state',
+      target: 'bw_master_parallel_group',
+      foreignKey: 'parallel_group_id',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'Parallel Group',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'name', value: 'id' } },
+      },
+    },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
+    {
+      type: 'date',
+      name: 'updated_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Updated At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
   ],
 };

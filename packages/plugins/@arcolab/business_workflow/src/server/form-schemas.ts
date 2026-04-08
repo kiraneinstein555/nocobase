@@ -162,6 +162,7 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
       { name: 'code', required: true },
       { name: 'description' },
       { name: 'status' },
+      { name: 'createdByUser' },
     ],
   },
   {
@@ -171,6 +172,8 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
       { name: 'version_number', required: true },
       { name: 'is_active' },
       { name: 'config_snapshot' },
+      { name: 'activatedByUser' },
+      { name: 'activated_at' },
     ],
   },
   {
@@ -183,6 +186,8 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
       { name: 'is_start' },
       { name: 'is_end' },
       { name: 'assigned_group' },
+      { name: 'comment_rule' },
+      { name: 'parallelGroup' },
       { name: 'permissions' },
     ],
   },
@@ -192,7 +197,7 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
   },
   {
     collection: 'bw_master_notification_rule',
-    fields: [{ name: 'version' }, { name: 'state' }, { name: 'event_type' }],
+    fields: [{ name: 'version' }, { name: 'state' }, { name: 'event_type' }, { name: 'template_id' }],
   },
   {
     collection: 'bw_master_precondition_rule',
@@ -209,8 +214,12 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
       { name: 'version' },
       { name: 'collection_name' },
       { name: 'record_id' },
+      { name: 'currentState' },
       { name: 'status' },
       { name: 'mode' },
+      { name: 'startedByUser' },
+      { name: 'started_at' },
+      { name: 'ended_at' },
     ],
   },
   {
@@ -219,17 +228,19 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
       { name: 'instance' },
       { name: 'state' },
       { name: 'assigned_group' },
-      { name: 'assigned_to' },
+      { name: 'assignee' },
       { name: 'status' },
+      { name: 'opened_at' },
+      { name: 'closed_at' },
     ],
   },
   {
     collection: 'bw_runtime_state_transition',
     fields: [
       { name: 'instance' },
-      { name: 'from_state_id' },
-      { name: 'to_state_id' },
-      { name: 'user_id' },
+      { name: 'fromState' },
+      { name: 'toState' },
+      { name: 'user' },
       { name: 'trigger_type' },
       { name: 'comment' },
     ],
@@ -238,12 +249,12 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
     collection: 'bw_runtime_exception',
     fields: [
       { name: 'instance' },
-      { name: 'state_id' },
+      { name: 'state' },
       { name: 'deviation_fields' },
       { name: 'decision' },
-      { name: 'return_state_id' },
+      { name: 'returnState' },
       { name: 'justification' },
-      { name: 'created_by' },
+      { name: 'creator' },
     ],
   },
   {
@@ -252,7 +263,7 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
       { name: 'instance' },
       { name: 'event_type' },
       { name: 'timestamp' },
-      { name: 'user_id' },
+      { name: 'user' },
       { name: 'details' },
       { name: 'esign_hash' },
     ],
@@ -261,8 +272,8 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
     collection: 'bw_runtime_delegation',
     fields: [
       { name: 'task' },
-      { name: 'delegated_by' },
-      { name: 'delegated_to' },
+      { name: 'delegator' },
+      { name: 'delegate' },
       { name: 'start_at' },
       { name: 'end_at' },
       { name: 'reason' },
@@ -283,17 +294,11 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
   },
   {
     collection: 'bw_support_timer_job',
-    fields: [
-      { name: 'instance' },
-      { name: 'state_id' },
-      { name: 'job_type' },
-      { name: 'trigger_at' },
-      { name: 'status' },
-    ],
+    fields: [{ name: 'instance' }, { name: 'state' }, { name: 'job_type' }, { name: 'trigger_at' }, { name: 'status' }],
   },
   {
     collection: 'bw_support_group_user',
-    fields: [{ name: 'group' }, { name: 'user' }],
+    fields: [{ name: 'group' }, { name: 'user' }, { name: 'job_type' }],
   },
 ];
 

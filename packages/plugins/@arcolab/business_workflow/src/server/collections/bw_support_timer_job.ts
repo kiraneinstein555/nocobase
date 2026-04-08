@@ -20,7 +20,12 @@ export default defineCollection({
       target: 'bw_runtime_instance',
       foreignKey: 'instance_id',
     },
-    { type: 'uuid', name: 'state_id' },
+    {
+      type: 'belongsTo',
+      name: 'state',
+      target: 'bw_master_state',
+      foreignKey: 'state_id',
+    },
     {
       type: 'string',
       name: 'job_type',
@@ -34,5 +39,6 @@ export default defineCollection({
       interface: 'select',
       uiSchema: { title: 'Status', enum: ['scheduled', 'executed', 'cancelled'] },
     },
+    { type: 'date', name: 'created_at' },
   ],
 });

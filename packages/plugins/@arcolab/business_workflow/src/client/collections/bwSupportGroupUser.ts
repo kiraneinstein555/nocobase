@@ -16,7 +16,7 @@ export default {
       name: 'group',
       collectionName: 'bw_support_group_user',
       target: 'bw_support_group',
-      foreignKey: 'groupId',
+      foreignKey: 'group_id',
       interface: 'm2o',
       uiSchema: {
         type: 'object',
@@ -31,7 +31,7 @@ export default {
       name: 'user',
       collectionName: 'bw_support_group_user',
       target: 'users',
-      foreignKey: 'userId',
+      foreignKey: 'user_id',
       interface: 'm2o',
       uiSchema: {
         type: 'object',
@@ -40,6 +40,27 @@ export default {
         'x-component-props': { multiple: false, fieldNames: { label: 'nickname', value: 'id' } },
         required: true,
       },
+    },
+    {
+      type: 'string',
+      name: 'job_type',
+      interface: 'select',
+      uiSchema: {
+        type: 'string',
+        title: 'Job Type',
+        'x-component': 'Select',
+        enum: [
+          { label: 'Reminder', value: 'reminder' },
+          { label: 'Escalation', value: 'escalation' },
+          { label: 'Auto Transition', value: 'auto_transition' },
+        ],
+      },
+    },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
     },
   ],
 };

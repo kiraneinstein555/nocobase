@@ -8,6 +8,7 @@
  */
 
 import { Plugin, lazy } from '@nocobase/client';
+import { CollectionNameSelect } from './components/CollectionNameSelect';
 
 const { MasterLayerPage } = lazy(() => import('./pages/MasterLayerPage'), 'MasterLayerPage');
 const { RuntimeLayerPage } = lazy(() => import('./pages/RuntimeLayerPage'), 'RuntimeLayerPage');
@@ -17,6 +18,9 @@ const NAMESPACE = 'businessWorkflow';
 
 export class BusinessWorkflowClient extends Plugin {
   async load() {
+    // Register custom field components available across all schemas
+    this.app.addComponents({ CollectionNameSelect });
+
     // Root: Business Workflow
     this.app.pluginSettingsManager.add(NAMESPACE, {
       title: 'Business Workflow',

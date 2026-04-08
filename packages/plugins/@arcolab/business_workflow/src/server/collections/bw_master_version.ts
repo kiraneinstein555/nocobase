@@ -40,5 +40,14 @@ export default defineCollection({
       interface: 'recordPicker',
       uiSchema: { title: 'Definition' },
     },
+    {
+      type: 'belongsTo',
+      name: 'activatedByUser',
+      target: 'users',
+      foreignKey: 'activated_by',
+    },
+    { type: 'datetime', name: 'activated_at' },
+    { type: 'date', name: 'created_at' },
+    { type: 'date', name: 'updated_at' },
   ],
 });

@@ -45,5 +45,6 @@ export default defineCollection({
       interface: 'recordPicker',
       uiSchema: { title: 'Version' },
     },
+    { type: 'date', name: 'created_at' },
   ],
 });

@@ -20,10 +20,21 @@ export default defineCollection({
       target: 'bw_runtime_task',
       foreignKey: 'task_id',
     },
-    { type: 'uuid', name: 'delegated_by' },
-    { type: 'uuid', name: 'delegated_to' },
+    {
+      type: 'belongsTo',
+      name: 'delegator',
+      target: 'users',
+      foreignKey: 'delegated_by',
+    },
+    {
+      type: 'belongsTo',
+      name: 'delegate',
+      target: 'users',
+      foreignKey: 'delegated_to',
+    },
     { type: 'datetime', name: 'start_at' },
     { type: 'datetime', name: 'end_at' },
     { type: 'text', name: 'reason' },
+    { type: 'date', name: 'created_at' },
   ],
 });

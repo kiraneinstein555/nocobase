@@ -37,10 +37,18 @@ export default {
       },
     },
     {
-      type: 'uuid',
-      name: 'user_id',
-      interface: 'input',
-      uiSchema: { type: 'string', title: 'User ID', 'x-component': 'Input' },
+      type: 'belongsTo',
+      name: 'user',
+      collectionName: 'bw_runtime_audit',
+      target: 'users',
+      foreignKey: 'user_id',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'User',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'nickname', value: 'id' } },
+      },
     },
     {
       type: 'string',

@@ -35,5 +35,24 @@ export default {
       interface: 'json',
       uiSchema: { type: 'string', title: 'Designation Rule', 'x-component': 'Input.TextArea' },
     },
+    {
+      type: 'hasMany',
+      name: 'members',
+      target: 'bw_support_group_user',
+      foreignKey: 'group_id',
+      interface: 'o2m',
+      uiSchema: {
+        type: 'array',
+        title: 'Members',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: true },
+      },
+    },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
   ],
 };

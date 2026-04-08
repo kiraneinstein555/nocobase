@@ -38,5 +38,12 @@ export default defineCollection({
       interface: 'json',
       uiSchema: { title: 'Designation Rule' },
     },
+    {
+      type: 'hasMany',
+      name: 'members',
+      target: 'bw_support_group_user',
+      foreignKey: 'group_id',
+    },
+    { type: 'date', name: 'created_at' },
   ],
 });

@@ -53,5 +53,21 @@ export default defineCollection({
       target: 'bw_master_definition',
       foreignKey: 'definition_id',
     },
+    {
+      type: 'belongsTo',
+      name: 'currentState',
+      target: 'bw_master_state',
+      foreignKey: 'current_state_id',
+    },
+    {
+      type: 'belongsTo',
+      name: 'startedByUser',
+      target: 'users',
+      foreignKey: 'started_by',
+    },
+    { type: 'datetime', name: 'started_at' },
+    { type: 'datetime', name: 'ended_at' },
+    { type: 'date', name: 'created_at' },
+    { type: 'date', name: 'updated_at' },
   ],
 });

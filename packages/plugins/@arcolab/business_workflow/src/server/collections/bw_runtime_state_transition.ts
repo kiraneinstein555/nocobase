@@ -20,9 +20,24 @@ export default defineCollection({
       target: 'bw_runtime_instance',
       foreignKey: 'instance_id',
     },
-    { type: 'uuid', name: 'from_state_id' },
-    { type: 'uuid', name: 'to_state_id' },
-    { type: 'uuid', name: 'user_id' },
+    {
+      type: 'belongsTo',
+      name: 'fromState',
+      target: 'bw_master_state',
+      foreignKey: 'from_state_id',
+    },
+    {
+      type: 'belongsTo',
+      name: 'toState',
+      target: 'bw_master_state',
+      foreignKey: 'to_state_id',
+    },
+    {
+      type: 'belongsTo',
+      name: 'user',
+      target: 'users',
+      foreignKey: 'user_id',
+    },
     {
       type: 'string',
       name: 'trigger_type',
@@ -30,5 +45,6 @@ export default defineCollection({
       uiSchema: { title: 'Trigger Type', enum: ['user', 'system', 'rule'] },
     },
     { type: 'text', name: 'comment', interface: 'textarea' },
+    { type: 'date', name: 'created_at' },
   ],
 });

@@ -32,12 +32,20 @@ export default defineCollection({
       target: 'bw_support_group',
       foreignKey: 'assigned_group_id',
     },
-    { type: 'uuid', name: 'assigned_to' },
+    {
+      type: 'belongsTo',
+      name: 'assignee',
+      target: 'users',
+      foreignKey: 'assigned_to',
+    },
     {
       type: 'string',
       name: 'status',
       interface: 'select',
       uiSchema: { title: 'Status', enum: ['open', 'completed', 'sent_back', 'rejected'] },
     },
+    { type: 'datetime', name: 'opened_at' },
+    { type: 'datetime', name: 'closed_at' },
+    { type: 'date', name: 'created_at' },
   ],
 });

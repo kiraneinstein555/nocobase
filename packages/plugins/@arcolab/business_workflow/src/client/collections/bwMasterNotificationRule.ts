@@ -59,5 +59,17 @@ export default {
         'x-component-props': { multiple: false, fieldNames: { label: 'version_number', value: 'id' } },
       },
     },
+    {
+      type: 'uuid',
+      name: 'template_id',
+      interface: 'input',
+      uiSchema: { type: 'string', title: 'Notification Template', 'x-component': 'Input' },
+    },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
   ],
 };

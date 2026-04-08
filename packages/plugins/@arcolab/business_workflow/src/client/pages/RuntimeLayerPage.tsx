@@ -27,25 +27,31 @@ const instanceFields: CrudField[] = [
   { name: 'version', title: 'Version', isAssociation: true },
   { name: 'collection_name', title: 'Collection Name' },
   { name: 'record_id', title: 'Record ID', width: 120 },
+  { name: 'currentState', title: 'Current State', isAssociation: true },
   { name: 'status', title: 'Status', width: 130 },
   { name: 'mode', title: 'Mode', width: 120 },
+  { name: 'startedByUser', title: 'Started By', isAssociation: true },
+  { name: 'started_at', title: 'Started At', width: 160 },
+  { name: 'ended_at', title: 'Ended At', width: 160 },
 ];
 
 // ── bw_runtime_task ──────────────────────────────────────────────────────────
 const taskFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
   { name: 'state', title: 'State', isAssociation: true },
-  { name: 'assigned_group', title: 'Assigned Group' },
-  { name: 'assigned_to', title: 'Assigned To' },
+  { name: 'assigned_group', title: 'Assigned Group', isAssociation: true },
+  { name: 'assignee', title: 'Assigned To', isAssociation: true },
   { name: 'status', title: 'Status', width: 130 },
+  { name: 'opened_at', title: 'Opened At', width: 160 },
+  { name: 'closed_at', title: 'Closed At', width: 160 },
 ];
 
 // ── bw_runtime_state_transition ──────────────────────────────────────────────
 const stateTransitionFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
-  { name: 'from_state_id', title: 'From State' },
-  { name: 'to_state_id', title: 'To State' },
-  { name: 'user_id', title: 'User' },
+  { name: 'fromState', title: 'From State', isAssociation: true },
+  { name: 'toState', title: 'To State', isAssociation: true },
+  { name: 'user', title: 'User', isAssociation: true },
   { name: 'trigger_type', title: 'Trigger Type', width: 130 },
   { name: 'comment', title: 'Comment', width: 200 },
 ];
@@ -53,12 +59,12 @@ const stateTransitionFields: CrudField[] = [
 // ── bw_runtime_exception ─────────────────────────────────────────────────────
 const exceptionFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
-  { name: 'state_id', title: 'State' },
+  { name: 'state', title: 'State', isAssociation: true },
   { name: 'decision', title: 'Decision', width: 150 },
   { name: 'justification', title: 'Justification', width: 200 },
   { name: 'deviation_fields', title: 'Deviation Fields' },
-  { name: 'return_state_id', title: 'Return State' },
-  { name: 'created_by', title: 'Created By' },
+  { name: 'returnState', title: 'Return State', isAssociation: true },
+  { name: 'creator', title: 'Created By', isAssociation: true },
 ];
 
 // ── bw_runtime_audit ─────────────────────────────────────────────────────────
@@ -66,7 +72,7 @@ const auditFields: CrudField[] = [
   { name: 'instance', title: 'Instance', isAssociation: true },
   { name: 'event_type', title: 'Event Type' },
   { name: 'timestamp', title: 'Timestamp', width: 180 },
-  { name: 'user_id', title: 'User ID' },
+  { name: 'user', title: 'User', isAssociation: true },
   { name: 'details', title: 'Details' },
   { name: 'esign_hash', title: 'E-Sign Hash' },
 ];
@@ -74,8 +80,8 @@ const auditFields: CrudField[] = [
 // ── bw_runtime_delegation ────────────────────────────────────────────────────
 const delegationFields: CrudField[] = [
   { name: 'task', title: 'Task', isAssociation: true },
-  { name: 'delegated_by', title: 'Delegated By' },
-  { name: 'delegated_to', title: 'Delegated To' },
+  { name: 'delegator', title: 'Delegated By', isAssociation: true },
+  { name: 'delegate', title: 'Delegated To', isAssociation: true },
   { name: 'start_at', title: 'Start At', width: 180 },
   { name: 'end_at', title: 'End At', width: 180 },
   { name: 'reason', title: 'Reason' },

@@ -23,5 +23,6 @@ export default defineCollection({
     { type: 'string', name: 'designation' },
     { type: 'string', name: 'location' },
     { type: 'string', name: 'isa95_node' },
+    { type: 'date', name: 'created_at' },
   ],
 });

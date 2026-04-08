@@ -38,5 +38,13 @@ export default defineCollection({
       interface: 'select',
       uiSchema: { title: 'Status', enum: ['draft', 'active', 'retired'] },
     },
+    {
+      type: 'belongsTo',
+      name: 'createdByUser',
+      target: 'users',
+      foreignKey: 'created_by',
+    },
+    { type: 'date', name: 'created_at' },
+    { type: 'date', name: 'updated_at' },
   ],
 });

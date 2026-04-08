@@ -21,7 +21,12 @@ export default defineCollection({
       foreignKey: 'instance_id',
     },
     { type: 'datetime', name: 'timestamp' },
-    { type: 'uuid', name: 'user_id' },
+    {
+      type: 'belongsTo',
+      name: 'user',
+      target: 'users',
+      foreignKey: 'user_id',
+    },
     { type: 'string', name: 'event_type' },
     { type: 'json', name: 'details' },
     { type: 'string', name: 'esign_hash' },

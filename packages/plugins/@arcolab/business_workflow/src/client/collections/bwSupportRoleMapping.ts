@@ -43,5 +43,11 @@ export default {
       interface: 'input',
       uiSchema: { type: 'string', title: 'ISA-95 Node', 'x-component': 'Input' },
     },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
   ],
 };

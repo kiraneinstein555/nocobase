@@ -46,5 +46,11 @@ export default {
         'x-component-props': { multiple: false, fieldNames: { label: 'name', value: 'id' } },
       },
     },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
+    },
   ],
 };

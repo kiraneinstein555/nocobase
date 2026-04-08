@@ -28,6 +28,7 @@ const definitionFields: CrudField[] = [
   { name: 'code', title: 'Code' },
   { name: 'description', title: 'Description', width: 200 },
   { name: 'status', title: 'Status', width: 120 },
+  { name: 'createdByUser', title: 'Created By', isAssociation: true },
 ];
 
 // ── bw_master_version ────────────────────────────────────────────────────────
@@ -47,6 +48,8 @@ const stateFields: CrudField[] = [
   { name: 'is_start', title: 'Start', width: 80 },
   { name: 'is_end', title: 'End', width: 80 },
   { name: 'assigned_group', title: 'Assigned Group', isAssociation: true },
+  { name: 'comment_rule', title: 'Comment Rule', width: 130 },
+  { name: 'parallelGroup', title: 'Parallel Group', isAssociation: true },
   { name: 'permissions', title: 'Permissions' },
 ];
 
@@ -62,6 +65,7 @@ const notificationRuleFields: CrudField[] = [
   { name: 'version', title: 'Version', isAssociation: true },
   { name: 'state', title: 'State', isAssociation: true },
   { name: 'event_type', title: 'Event Type' },
+  { name: 'template_id', title: 'Template ID', width: 150 },
 ];
 
 // ── bw_master_precondition_rule ──────────────────────────────────────────────

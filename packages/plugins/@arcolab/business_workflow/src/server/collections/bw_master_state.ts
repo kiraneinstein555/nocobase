@@ -66,5 +66,21 @@ export default defineCollection({
       interface: 'recordPicker',
       uiSchema: { title: 'Workflow Version' },
     },
+    {
+      type: 'string',
+      name: 'comment_rule',
+      interface: 'select',
+      uiSchema: { title: 'Comment Rule', enum: ['optional', 'mandatory', 'none'] },
+    },
+    {
+      type: 'belongsTo',
+      name: 'parallelGroup',
+      target: 'bw_master_parallel_group',
+      foreignKey: 'parallel_group_id',
+      interface: 'recordPicker',
+      uiSchema: { title: 'Parallel Group' },
+    },
+    { type: 'date', name: 'created_at' },
+    { type: 'date', name: 'updated_at' },
   ],
 });

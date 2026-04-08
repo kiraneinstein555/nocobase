@@ -39,5 +39,12 @@ export default defineCollection({
       interface: 'recordPicker',
       uiSchema: { title: 'Version' },
     },
+    {
+      type: 'uuid',
+      name: 'template_id',
+      interface: 'input',
+      uiSchema: { title: 'Notification Template' },
+    },
+    { type: 'date', name: 'created_at' },
   ],
 });

@@ -34,5 +34,6 @@ export default defineCollection({
       interface: 'recordPicker',
       uiSchema: { title: 'Workflow Version' },
     },
+    { type: 'date', name: 'created_at' },
   ],
 });

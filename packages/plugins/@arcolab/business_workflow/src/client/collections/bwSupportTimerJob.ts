@@ -26,10 +26,18 @@ export default {
       },
     },
     {
-      type: 'uuid',
-      name: 'state_id',
-      interface: 'input',
-      uiSchema: { type: 'string', title: 'State ID', 'x-component': 'Input' },
+      type: 'belongsTo',
+      name: 'state',
+      collectionName: 'bw_support_timer_job',
+      target: 'bw_master_state',
+      foreignKey: 'state_id',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'State',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { label: 'name', value: 'id' } },
+      },
     },
     {
       type: 'string',
@@ -71,6 +79,12 @@ export default {
           { label: 'Cancelled', value: 'cancelled' },
         ],
       },
+    },
+    {
+      type: 'date',
+      name: 'created_at',
+      interface: 'datetime',
+      uiSchema: { type: 'string', title: 'Created At', 'x-component': 'DatePicker', 'x-read-pretty': true },
     },
   ],
 };

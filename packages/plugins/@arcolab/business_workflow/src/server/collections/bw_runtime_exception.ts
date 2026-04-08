@@ -20,7 +20,12 @@ export default defineCollection({
       target: 'bw_runtime_instance',
       foreignKey: 'instance_id',
     },
-    { type: 'uuid', name: 'state_id' },
+    {
+      type: 'belongsTo',
+      name: 'state',
+      target: 'bw_master_state',
+      foreignKey: 'state_id',
+    },
     { type: 'json', name: 'deviation_fields' },
     {
       type: 'string',
@@ -28,8 +33,19 @@ export default defineCollection({
       interface: 'select',
       uiSchema: { title: 'Decision', enum: ['acceptable', 'notAcceptable'] },
     },
-    { type: 'uuid', name: 'return_state_id' },
+    {
+      type: 'belongsTo',
+      name: 'returnState',
+      target: 'bw_master_state',
+      foreignKey: 'return_state_id',
+    },
     { type: 'text', name: 'justification' },
-    { type: 'uuid', name: 'created_by' },
+    {
+      type: 'belongsTo',
+      name: 'creator',
+      target: 'users',
+      foreignKey: 'created_by',
+    },
+    { type: 'date', name: 'created_at' },
   ],
 });
