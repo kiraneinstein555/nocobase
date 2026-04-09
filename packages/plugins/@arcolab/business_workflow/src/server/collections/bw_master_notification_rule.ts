@@ -40,10 +40,10 @@ export default defineCollection({
       uiSchema: { title: 'Version' },
     },
     {
-      type: 'uuid',
+      type: 'string',
       name: 'template_id',
       interface: 'input',
-      uiSchema: { title: 'Notification Template' },
+      uiSchema: { title: 'Template ID' },
     },
     { type: 'date', name: 'created_at' },
   ],

@@ -60,10 +60,10 @@ export default {
       },
     },
     {
-      type: 'uuid',
+      type: 'string',
       name: 'template_id',
       interface: 'input',
-      uiSchema: { type: 'string', title: 'Notification Template', 'x-component': 'Input' },
+      uiSchema: { type: 'string', title: 'Template ID', 'x-component': 'Input' },
     },
     {
       type: 'date',
