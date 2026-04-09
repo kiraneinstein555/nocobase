@@ -58,7 +58,6 @@ function buildCreateFormSchema(uid: string, collection: string, fields: FieldDef
         'x-decorator': 'FormBlockProvider',
         'x-decorator-props': {
           collection,
-          dataSource: 'main',
         },
         'x-use-decorator-props': 'useCreateFormBlockDecoratorProps',
         properties: {
@@ -108,7 +107,6 @@ function buildEditFormSchema(uid: string, collection: string, fields: FieldDef[]
         'x-decorator': 'FormBlockProvider',
         'x-decorator-props': {
           collection,
-          dataSource: 'main',
           action: 'get',
         },
         'x-use-decorator-props': 'useEditFormBlockDecoratorProps',

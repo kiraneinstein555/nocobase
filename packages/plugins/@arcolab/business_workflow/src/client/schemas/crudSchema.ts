@@ -30,9 +30,6 @@ export function getEditFormUid(collection: string): string {
 export function createCrudSchema(collection: string, fields: CrudField[]): ISchema {
   const tableFields = fields.filter((f) => f.showInTable !== false);
 
-  // Collect association field names that are visible in the table (need server-side appends)
-  const appends = fields.filter((f) => f.isAssociation && f.showInTable !== false).map((f) => f.name);
-
   const columnProperties: Record<string, any> = {};
   tableFields.forEach((field) => {
     columnProperties[`column_${field.name}`] = {
@@ -108,10 +105,9 @@ export function createCrudSchema(collection: string, fields: CrudField[]): ISche
     'x-decorator': 'TableBlockProvider',
     'x-decorator-props': {
       collection,
-      dataSource: 'main',
       action: 'list',
       rowKey: 'id',
-      params: { pageSize: 20, sort: ['-createdAt'], ...(appends.length ? { appends } : {}) },
+      params: { pageSize: 20, sort: ['-createdAt'] },
       showIndex: true,
       dragSort: false,
     },
