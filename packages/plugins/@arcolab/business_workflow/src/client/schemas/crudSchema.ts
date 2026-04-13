@@ -19,16 +19,77 @@ export interface CrudField {
   isAssociation?: boolean;
 }
 
-export function getCreateFormUid(collection: string): string {
-  return `bw-${collection}-create-form`;
+export interface CrudSchemaOptions {
+  hasDetailPanel?: boolean;
 }
 
-export function getEditFormUid(collection: string): string {
-  return `bw-${collection}-edit-form`;
+function buildInlineFormGrid(collection: string, fields: CrudField[]): Record<string, any> {
+  const formFields = fields.filter((f) => f.showInForm !== false);
+  const gridRows: Record<string, any> = {};
+  for (const field of formFields) {
+    gridRows[`row_${field.name}`] = {
+      type: 'void',
+      'x-component': 'Grid.Row',
+      properties: {
+        [`col_${field.name}`]: {
+          type: 'void',
+          'x-component': 'Grid.Col',
+          properties: {
+            [field.name]: {
+              type: 'string',
+              title: field.title,
+              'x-decorator': 'FormItem',
+              'x-component': 'CollectionField',
+              'x-component-props': {},
+              'x-collection-field': `${collection}.${field.name}`,
+            },
+          },
+        },
+      },
+    };
+  }
+  return gridRows;
 }
 
-export function createCrudSchema(collection: string, fields: CrudField[]): ISchema {
+function buildInlineForm(collection: string, fields: CrudField[], mode: 'create' | 'edit'): Record<string, any> {
+  return {
+    formBlock: {
+      type: 'void',
+      'x-decorator': 'FormV2',
+      ...(mode === 'edit'
+        ? { 'x-use-decorator-props': 'useEditFormProps' }
+        : { 'x-use-decorator-props': 'useCreateFormProps' }),
+      properties: {
+        grid: {
+          type: 'void',
+          'x-component': 'Grid',
+          properties: buildInlineFormGrid(collection, fields),
+        },
+        footer: {
+          type: 'void',
+          'x-component': 'Action.Drawer.FootBar',
+          properties: {
+            cancel: {
+              title: '{{ t("Cancel") }}',
+              'x-component': 'Action',
+              'x-use-component-props': 'useCancelActionProps',
+            },
+            submit: {
+              title: '{{ t("Submit") }}',
+              'x-component': 'Action',
+              'x-component-props': { type: 'primary', htmlType: 'submit' },
+              'x-use-component-props': 'useSubmitActionProps',
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+export function createCrudSchema(collection: string, fields: CrudField[], options?: CrudSchemaOptions): ISchema {
   const tableFields = fields.filter((f) => f.showInTable !== false);
+  const appends = fields.filter((f) => f.isAssociation).map((f) => f.name);
 
   const columnProperties: Record<string, any> = {};
   tableFields.forEach((field) => {
@@ -71,11 +132,17 @@ export function createCrudSchema(collection: string, fields: CrudField[]): ISche
                 type: 'void',
                 title: "{{ t('Edit') }}",
                 'x-component': 'Action.Drawer',
+                'x-component-props': options?.hasDetailPanel ? { width: 800 } : {},
                 properties: {
-                  form: {
-                    type: 'void',
-                    'x-component': 'EditForm',
-                  },
+                  ...buildInlineForm(collection, fields, 'edit'),
+                  ...(options?.hasDetailPanel
+                    ? {
+                        detailPanel: {
+                          type: 'void',
+                          'x-component': 'DetailPanel',
+                        },
+                      }
+                    : {}),
                 },
               },
             },
@@ -107,7 +174,7 @@ export function createCrudSchema(collection: string, fields: CrudField[]): ISche
       collection,
       action: 'list',
       rowKey: 'id',
-      params: { pageSize: 20, sort: ['-createdAt'] },
+      params: { pageSize: 20, sort: ['-createdAt'], appends },
       showIndex: true,
       dragSort: false,
     },
@@ -156,10 +223,7 @@ export function createCrudSchema(collection: string, fields: CrudField[]): ISche
                 title: "{{ t('Add new') }}",
                 'x-component': 'Action.Drawer',
                 properties: {
-                  form: {
-                    type: 'void',
-                    'x-component': 'CreateForm',
-                  },
+                  ...buildInlineForm(collection, fields, 'create'),
                 },
               },
             },

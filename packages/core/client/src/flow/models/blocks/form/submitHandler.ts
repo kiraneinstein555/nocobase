@@ -16,7 +16,9 @@ export async function submitHandler(ctx, params, cb?: (values?: any, filterByTk?
   const resource = ctx.resource;
   const blockModel = ctx.blockModel as FormBlockModel;
 
+  console.log('[BW-DEBUG] submitHandler: start', { resource, blockModel, form: blockModel?.form });
   const validateNamePaths = ctx?.flowSettingsEnabled ? getValidationNamePathsExcludingHiddenModels(blockModel) : null;
+  console.log('[BW-DEBUG] submitHandler: validateNamePaths', validateNamePaths);
   if (Array.isArray(validateNamePaths)) {
     if (validateNamePaths.length) {
       await blockModel.form.validateFields(validateNamePaths as any);
@@ -25,6 +27,7 @@ export async function submitHandler(ctx, params, cb?: (values?: any, filterByTk?
     await blockModel.form.validateFields();
   }
   const rawValues = blockModel.form.getFieldsValue(true);
+  console.log('[BW-DEBUG] submitHandler: rawValues', rawValues);
   const values = omitHiddenModelValuesFromSubmit(rawValues, blockModel);
   if (resource instanceof SingleRecordResource) {
     if (blockModel instanceof EditFormModel) {

@@ -32,6 +32,25 @@ export default defineCollection({
       interface: 'json',
       uiSchema: { title: 'Config Snapshot' },
     },
+    /**
+     * The collection this version is attached to.
+     * When set, new records in that collection auto-spawn a runtime instance.
+     */
+    {
+      type: 'string',
+      name: 'collection_name',
+      interface: 'input',
+      uiSchema: { title: 'Attached Collection' },
+    },
+    /**
+     * Enforcement mode: dry_run = simulate only, enforced = live workflow.
+     */
+    {
+      type: 'string',
+      name: 'mode',
+      interface: 'select',
+      uiSchema: { title: 'Mode', enum: ['dry_run', 'enforced'] },
+    },
     {
       type: 'belongsTo',
       name: 'definition',

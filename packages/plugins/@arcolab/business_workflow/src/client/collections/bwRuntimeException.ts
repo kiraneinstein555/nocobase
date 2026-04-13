@@ -22,7 +22,7 @@ export default {
         type: 'object',
         title: 'Instance',
         'x-component': 'AssociationField',
-        'x-component-props': { multiple: false, fieldNames: { label: 'id', value: 'id' } },
+        'x-component-props': { multiple: false, fieldNames: { label: 'collection_name', value: 'id' } },
       },
     },
     {

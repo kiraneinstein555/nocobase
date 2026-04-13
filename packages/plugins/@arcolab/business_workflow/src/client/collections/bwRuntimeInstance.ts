@@ -25,7 +25,13 @@ export default {
       type: 'string',
       name: 'record_id',
       interface: 'input',
-      uiSchema: { type: 'string', title: 'Record ID', 'x-component': 'Input' },
+      uiSchema: {
+        type: 'string',
+        title: 'Record ID',
+        'x-component': 'Input',
+        'x-read-pretty': true,
+        'x-component-props': { placeholder: 'Auto-generated' },
+      },
     },
     {
       type: 'string',

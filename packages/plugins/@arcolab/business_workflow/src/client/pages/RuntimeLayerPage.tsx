@@ -18,6 +18,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { CollectionCRUD } from '../components/CollectionCRUD';
+import { InstanceDetailPanel } from '../components/InstanceDetailPanel';
 import { CrudField } from '../schemas/crudSchema';
 import { allCollections } from '../collections';
 
@@ -96,7 +97,12 @@ export const RuntimeLayerPage: React.FC = () => {
           label: 'Instance',
           icon: <AppstoreOutlined />,
           children: (
-            <CollectionCRUD collectionName="bw_runtime_instance" collections={allCollections} fields={instanceFields} />
+            <CollectionCRUD
+              collectionName="bw_runtime_instance"
+              collections={allCollections}
+              fields={instanceFields}
+              EditDetailPanel={InstanceDetailPanel}
+            />
           ),
         },
         {

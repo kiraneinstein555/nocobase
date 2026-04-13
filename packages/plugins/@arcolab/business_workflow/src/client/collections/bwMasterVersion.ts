@@ -18,6 +18,30 @@ export default {
       uiSchema: { type: 'number', title: 'Version Number', 'x-component': 'InputNumber', required: true },
     },
     {
+      type: 'string',
+      name: 'collection_name',
+      interface: 'select',
+      uiSchema: {
+        type: 'string',
+        title: 'Attached Collection',
+        'x-component': 'CollectionNameSelect',
+      },
+    },
+    {
+      type: 'string',
+      name: 'mode',
+      interface: 'select',
+      uiSchema: {
+        type: 'string',
+        title: 'Mode',
+        'x-component': 'Select',
+        enum: [
+          { label: 'Dry Run', value: 'dry_run' },
+          { label: 'Enforced', value: 'enforced' },
+        ],
+      },
+    },
+    {
       type: 'boolean',
       name: 'is_active',
       interface: 'checkbox',

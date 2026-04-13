@@ -17,6 +17,7 @@ interface FieldDef {
   name: string;
   type?: string;
   required?: boolean;
+  isAssociation?: boolean;
 }
 
 function buildGridFields(collection: string, fields: FieldDef[]): Record<string, any> {
@@ -85,7 +86,7 @@ function buildCreateFormSchema(uid: string, collection: string, fields: FieldDef
                     title: '{{ t("Submit") }}',
                     'x-component': 'Action',
                     'x-component-props': { type: 'primary', htmlType: 'submit' },
-                    'x-use-component-props': 'useCreateActionProps',
+                    'x-use-component-props': 'useSubmitActionProps',
                   },
                 },
               },
@@ -98,6 +99,7 @@ function buildCreateFormSchema(uid: string, collection: string, fields: FieldDef
 }
 
 function buildEditFormSchema(uid: string, collection: string, fields: FieldDef[]) {
+  const appends = fields.filter((f) => f.isAssociation).map((f) => f.name);
   return {
     type: 'void',
     'x-uid': uid,
@@ -108,6 +110,7 @@ function buildEditFormSchema(uid: string, collection: string, fields: FieldDef[]
         'x-decorator-props': {
           collection,
           action: 'get',
+          params: appends.length ? { appends } : undefined,
         },
         'x-use-decorator-props': 'useEditFormBlockDecoratorProps',
         properties: {
@@ -135,7 +138,7 @@ function buildEditFormSchema(uid: string, collection: string, fields: FieldDef[]
                     title: '{{ t("Submit") }}',
                     'x-component': 'Action',
                     'x-component-props': { type: 'primary', htmlType: 'submit' },
-                    'x-use-component-props': 'useUpdateActionProps',
+                    'x-use-component-props': 'useSubmitActionProps',
                   },
                 },
               },
@@ -160,62 +163,71 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
       { name: 'code', required: true },
       { name: 'description' },
       { name: 'status' },
-      { name: 'createdByUser' },
+      { name: 'createdByUser', isAssociation: true },
     ],
   },
   {
     collection: 'bw_master_version',
     fields: [
-      { name: 'definition' },
+      { name: 'definition', isAssociation: true },
       { name: 'version_number', required: true },
       { name: 'is_active' },
       { name: 'config_snapshot' },
-      { name: 'activatedByUser' },
+      { name: 'activatedByUser', isAssociation: true },
       { name: 'activated_at' },
     ],
   },
   {
     collection: 'bw_master_state',
     fields: [
-      { name: 'version' },
+      { name: 'version', isAssociation: true },
       { name: 'name', required: true },
       { name: 'code', required: true },
       { name: 'sequence' },
       { name: 'is_start' },
       { name: 'is_end' },
-      { name: 'assigned_group' },
+      { name: 'assigned_group', isAssociation: true },
       { name: 'comment_rule' },
-      { name: 'parallelGroup' },
+      { name: 'parallelGroup', isAssociation: true },
       { name: 'permissions' },
     ],
   },
   {
     collection: 'bw_master_parallel_group',
-    fields: [{ name: 'version' }, { name: 'name' }, { name: 'negative_flow_rule' }],
+    fields: [{ name: 'version', isAssociation: true }, { name: 'name' }, { name: 'negative_flow_rule' }],
   },
   {
     collection: 'bw_master_notification_rule',
-    fields: [{ name: 'version' }, { name: 'state' }, { name: 'event_type' }, { name: 'template_id' }],
+    fields: [
+      { name: 'version', isAssociation: true },
+      { name: 'state', isAssociation: true },
+      { name: 'event_type' },
+      { name: 'template_id' },
+    ],
   },
   {
     collection: 'bw_master_precondition_rule',
-    fields: [{ name: 'state' }, { name: 'rule_type' }, { name: 'rule_expression' }],
+    fields: [{ name: 'state', isAssociation: true }, { name: 'rule_type' }, { name: 'rule_expression' }],
   },
   {
     collection: 'bw_master_signature_requirement',
-    fields: [{ name: 'version' }, { name: 'state' }, { name: 'signature_type' }, { name: 'reason_required' }],
+    fields: [
+      { name: 'version', isAssociation: true },
+      { name: 'state', isAssociation: true },
+      { name: 'signature_type' },
+      { name: 'reason_required' },
+    ],
   },
   {
     collection: 'bw_runtime_instance',
     fields: [
-      { name: 'definition' },
-      { name: 'version' },
+      { name: 'definition', isAssociation: true },
+      { name: 'version', isAssociation: true },
       { name: 'collection_name' },
-      { name: 'record_id' },
-      { name: 'currentState' },
+      { name: 'currentState', isAssociation: true },
       { name: 'status' },
       { name: 'mode' },
-      { name: 'startedByUser' },
+      { name: 'startedByUser', isAssociation: true },
       { name: 'started_at' },
       { name: 'ended_at' },
     ],
@@ -223,10 +235,10 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
   {
     collection: 'bw_runtime_task',
     fields: [
-      { name: 'instance' },
-      { name: 'state' },
-      { name: 'assigned_group' },
-      { name: 'assignee' },
+      { name: 'instance', isAssociation: true },
+      { name: 'state', isAssociation: true },
+      { name: 'assigned_group', isAssociation: true },
+      { name: 'assignee', isAssociation: true },
       { name: 'status' },
       { name: 'opened_at' },
       { name: 'closed_at' },
@@ -235,10 +247,10 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
   {
     collection: 'bw_runtime_state_transition',
     fields: [
-      { name: 'instance' },
-      { name: 'fromState' },
-      { name: 'toState' },
-      { name: 'user' },
+      { name: 'instance', isAssociation: true },
+      { name: 'fromState', isAssociation: true },
+      { name: 'toState', isAssociation: true },
+      { name: 'user', isAssociation: true },
       { name: 'trigger_type' },
       { name: 'comment' },
     ],
@@ -246,22 +258,22 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
   {
     collection: 'bw_runtime_exception',
     fields: [
-      { name: 'instance' },
-      { name: 'state' },
+      { name: 'instance', isAssociation: true },
+      { name: 'state', isAssociation: true },
       { name: 'deviation_fields' },
       { name: 'decision' },
-      { name: 'returnState' },
+      { name: 'returnState', isAssociation: true },
       { name: 'justification' },
-      { name: 'creator' },
+      { name: 'creator', isAssociation: true },
     ],
   },
   {
     collection: 'bw_runtime_audit',
     fields: [
-      { name: 'instance' },
+      { name: 'instance', isAssociation: true },
       { name: 'event_type' },
       { name: 'timestamp' },
-      { name: 'user' },
+      { name: 'user', isAssociation: true },
       { name: 'details' },
       { name: 'esign_hash' },
     ],
@@ -269,9 +281,9 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
   {
     collection: 'bw_runtime_delegation',
     fields: [
-      { name: 'task' },
-      { name: 'delegator' },
-      { name: 'delegate' },
+      { name: 'task', isAssociation: true },
+      { name: 'delegator', isAssociation: true },
+      { name: 'delegate', isAssociation: true },
       { name: 'start_at' },
       { name: 'end_at' },
       { name: 'reason' },
@@ -288,15 +300,49 @@ const COLLECTION_FORM_DEFS: Array<{ collection: string; fields: FieldDef[] }> = 
   },
   {
     collection: 'bw_support_role_mapping',
-    fields: [{ name: 'user' }, { name: 'designation' }, { name: 'location' }, { name: 'isa95_node' }],
+    fields: [
+      { name: 'user', isAssociation: true },
+      { name: 'designation' },
+      { name: 'location' },
+      { name: 'isa95_node' },
+    ],
   },
   {
     collection: 'bw_support_timer_job',
-    fields: [{ name: 'instance' }, { name: 'state' }, { name: 'job_type' }, { name: 'trigger_at' }, { name: 'status' }],
+    fields: [
+      { name: 'instance', isAssociation: true },
+      { name: 'state', isAssociation: true },
+      { name: 'job_type' },
+      { name: 'trigger_at' },
+      { name: 'status' },
+    ],
   },
   {
     collection: 'bw_support_group_user',
-    fields: [{ name: 'group' }, { name: 'user' }, { name: 'job_type' }],
+    fields: [{ name: 'group', isAssociation: true }, { name: 'user', isAssociation: true }, { name: 'job_type' }],
+  },
+  {
+    collection: 'bw_master_transition',
+    fields: [
+      { name: 'version', isAssociation: true },
+      { name: 'fromState', isAssociation: true },
+      { name: 'toState', isAssociation: true },
+      { name: 'name', required: true },
+      { name: 'trigger_type' },
+      { name: 'guard_expression' },
+    ],
+  },
+  {
+    collection: 'bw_workflow_ui_config',
+    fields: [
+      { name: 'version', isAssociation: true },
+      { name: 'collection_name', required: true },
+      { name: 'field_name', required: true },
+      { name: 'visible' },
+      { name: 'sort_order' },
+      { name: 'read_only' },
+      { name: 'custom_label' },
+    ],
   },
 ];
 

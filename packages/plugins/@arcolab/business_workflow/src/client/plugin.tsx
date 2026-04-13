@@ -7,8 +7,9 @@
  * For more information, please refer to: https://www.nocobase.com/agreement.
  */
 
-import { Plugin, lazy } from '@nocobase/client';
+import { Plugin, lazy, ExtendCollectionsProvider } from '@nocobase/client';
 import { CollectionNameSelect } from './components/CollectionNameSelect';
+import { allCollections } from './collections';
 
 const { MasterLayerPage } = lazy(() => import('./pages/MasterLayerPage'), 'MasterLayerPage');
 const { RuntimeLayerPage } = lazy(() => import('./pages/RuntimeLayerPage'), 'RuntimeLayerPage');
@@ -20,6 +21,11 @@ export class BusinessWorkflowClient extends Plugin {
   async load() {
     // Register custom field components available across all schemas
     this.app.addComponents({ CollectionNameSelect });
+
+    // Register all bw_* collections globally so their fields are accessible from
+    // ANY NocoBase block (e.g., when orders has bw_workflow_instance, the CM can
+    // resolve bw_runtime_instance sub-fields like definition, version, currentState).
+    this.app.addProvider(ExtendCollectionsProvider, { collections: allCollections });
 
     // Root: Business Workflow
     this.app.pluginSettingsManager.add(NAMESPACE, {

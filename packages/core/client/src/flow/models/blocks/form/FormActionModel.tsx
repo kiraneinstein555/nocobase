@@ -82,11 +82,21 @@ FormSubmitActionModel.registerFlow({
     saveResource: {
       async handler(ctx, params) {
         if (!ctx?.resource) {
+          console.error('[BW-DEBUG] FormSubmitActionModel: ctx.resource is null/undefined', { ctx, model: ctx?.model });
           throw new Error('Resource is not initialized');
         }
         if (!ctx.blockModel) {
+          console.error('[BW-DEBUG] FormSubmitActionModel: ctx.blockModel is null/undefined', {
+            ctx,
+            model: ctx?.model,
+          });
           throw new Error('Block model is not initialized');
         }
+        console.log('[BW-DEBUG] FormSubmitActionModel: resource and blockModel exist', {
+          resource: ctx.resource,
+          blockModel: ctx.blockModel,
+          form: ctx.form,
+        });
         try {
           ctx.model.setProps('loading', true);
           await submitHandler(ctx, params);

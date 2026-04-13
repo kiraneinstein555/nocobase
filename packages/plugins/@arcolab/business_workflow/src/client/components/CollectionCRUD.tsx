@@ -8,20 +8,25 @@
  */
 
 import React, { useMemo } from 'react';
+import { createForm } from '@formily/core';
 import { useForm } from '@formily/react';
 import {
   ExtendCollectionsProvider,
-  RemoteSchemaComponent,
   SchemaComponent,
   SchemaComponentContext,
   useSchemaComponentContext,
   useActionContext,
+  useCollection,
+  useCollectionRecordData,
+  useDataBlockRequest,
+  useDataBlockResource,
   useDestroyActionProps,
   useFilterActionProps,
   useRefreshActionProps,
   useBulkDestroyActionProps,
 } from '@nocobase/client';
-import { createCrudSchema, CrudField, getCreateFormUid, getEditFormUid } from '../schemas/crudSchema';
+import { App } from 'antd';
+import { createCrudSchema, CrudField } from '../schemas/crudSchema';
 
 const useCancelActionProps = () => {
   const { setVisible } = useActionContext();
@@ -33,6 +38,65 @@ const useCancelActionProps = () => {
       form.reset();
     },
   };
+};
+
+/**
+ * Custom submit hook matching the exact @nocobase/plugin-users pattern.
+ * Uses useDataBlockResource() and useDataBlockRequest() which are robust
+ * and do not depend on the legacy BlockRequestContext.
+ */
+const useSubmitActionProps = () => {
+  const { setVisible, setSubmitted } = useActionContext();
+  const { message } = App.useApp();
+  const form = useForm();
+  const resource = useDataBlockResource();
+  const { refresh } = useDataBlockRequest() || {};
+  const collection = useCollection();
+
+  return {
+    type: 'primary' as const,
+    htmlType: 'submit' as const,
+    async onClick() {
+      await form.submit();
+      const values = form.values;
+      const filterTargetKey = collection?.filterTargetKey || 'id';
+      if (values[filterTargetKey]) {
+        await resource.update({
+          values,
+          filterByTk: values[filterTargetKey],
+        });
+      } else {
+        await resource.create({ values });
+      }
+      refresh?.();
+      setSubmitted?.(true);
+      message.success('Saved successfully');
+      setVisible(false);
+      form.reset();
+    },
+  };
+};
+
+/**
+ * Provides the form instance pre-populated with record data for edit forms.
+ * Used as x-use-decorator-props on FormV2 in the edit drawer.
+ */
+const useEditFormProps = () => {
+  const recordData = useCollectionRecordData();
+  const form = useMemo(
+    () =>
+      createForm({
+        initialValues: recordData,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recordData],
+  );
+  return { form };
+};
+
+const useCreateFormProps = () => {
+  const form = useMemo(() => createForm(), []);
+  return { form };
 };
 
 const FilterAction = () => {
@@ -62,17 +126,23 @@ interface CollectionCRUDProps {
   collectionName: string;
   collections: any[];
   fields: CrudField[];
+  /** Optional component rendered below the edit form (e.g. InstanceDetailPanel) */
+  EditDetailPanel?: React.ComponentType;
 }
 
-export const CollectionCRUD: React.FC<CollectionCRUDProps> = ({ collectionName, collections, fields }) => {
-  const schema = useMemo(() => createCrudSchema(collectionName, fields), [collectionName, fields]);
+export const CollectionCRUD: React.FC<CollectionCRUDProps> = ({
+  collectionName,
+  collections,
+  fields,
+  EditDetailPanel,
+}) => {
+  const schema = useMemo(
+    () => createCrudSchema(collectionName, fields, { hasDetailPanel: !!EditDetailPanel }),
+    [collectionName, fields, EditDetailPanel],
+  );
 
-  const createFormUid = getCreateFormUid(collectionName);
-  const editFormUid = getEditFormUid(collectionName);
-
-  const CreateForm = useMemo(() => () => <RemoteSchemaComponent uid={createFormUid} noForm={true} />, [createFormUid]);
-
-  const EditForm = useMemo(() => () => <RemoteSchemaComponent uid={editFormUid} noForm={true} />, [editFormUid]);
+  // Fallback for DetailPanel — renders nothing if not provided
+  const DetailPanel = useMemo(() => EditDetailPanel || (() => null), [EditDetailPanel]);
 
   return (
     <ExtendCollectionsProvider collections={collections}>
@@ -80,15 +150,17 @@ export const CollectionCRUD: React.FC<CollectionCRUDProps> = ({ collectionName, 
         schema={schema}
         scope={{
           useCancelActionProps,
+          useSubmitActionProps,
+          useCreateFormProps,
+          useEditFormProps,
           useDestroyActionProps,
           useBulkDestroyActionProps,
           useRefreshActionProps,
           useFilterActionProps,
         }}
         components={{
-          CreateForm,
-          EditForm,
           FilterAction,
+          DetailPanel,
         }}
       />
     </ExtendCollectionsProvider>

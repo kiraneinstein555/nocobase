@@ -17,8 +17,11 @@ import {
   BellOutlined,
   ProfileOutlined,
   EditOutlined,
+  SwapOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { CollectionCRUD } from '../components/CollectionCRUD';
+import { FieldConfigEditor } from '../components/FieldConfigEditor';
 import { CrudField } from '../schemas/crudSchema';
 import { allCollections } from '../collections';
 
@@ -83,6 +86,16 @@ const signatureFields: CrudField[] = [
   { name: 'state', title: 'State', isAssociation: true },
   { name: 'signature_type', title: 'Signature Type' },
   { name: 'reason_required', title: 'Reason Required', width: 130 },
+];
+
+// ── bw_master_transition ─────────────────────────────────────────────────────
+const transitionFields: CrudField[] = [
+  { name: 'version', title: 'Version', isAssociation: true },
+  { name: 'fromState', title: 'From State', isAssociation: true },
+  { name: 'toState', title: 'To State', isAssociation: true },
+  { name: 'name', title: 'Transition Name' },
+  { name: 'trigger_type', title: 'Trigger Type', width: 130 },
+  { name: 'guard_expression', title: 'Guard Expression', width: 200 },
 ];
 
 export const MasterLayerPage: React.FC = () => {
@@ -164,6 +177,24 @@ export const MasterLayerPage: React.FC = () => {
               fields={signatureFields}
             />
           ),
+        },
+        {
+          key: 'transition',
+          label: 'Transition',
+          icon: <SwapOutlined />,
+          children: (
+            <CollectionCRUD
+              collectionName="bw_master_transition"
+              collections={allCollections}
+              fields={transitionFields}
+            />
+          ),
+        },
+        {
+          key: 'uiConfig',
+          label: 'UI Config',
+          icon: <SettingOutlined />,
+          children: <FieldConfigEditor />,
         },
       ]}
     />

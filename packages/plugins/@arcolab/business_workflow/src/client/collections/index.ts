@@ -24,6 +24,8 @@ import bwSupportGroup from './bwSupportGroup';
 import bwSupportRoleMapping from './bwSupportRoleMapping';
 import bwSupportTimerJob from './bwSupportTimerJob';
 import bwSupportGroupUser from './bwSupportGroupUser';
+import bwMasterTransition from './bwMasterTransition';
+import bwWorkflowUiConfig from './bwWorkflowUiConfig';
 
 export const allCollections = [
   bwMasterDefinition,
@@ -43,6 +45,8 @@ export const allCollections = [
   bwSupportRoleMapping,
   bwSupportTimerJob,
   bwSupportGroupUser,
+  bwMasterTransition,
+  bwWorkflowUiConfig,
 ];
 
 export {
@@ -63,4 +67,6 @@ export {
   bwSupportRoleMapping,
   bwSupportTimerJob,
   bwSupportGroupUser,
+  bwMasterTransition,
+  bwWorkflowUiConfig,
 };
