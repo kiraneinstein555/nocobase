@@ -222,8 +222,17 @@ export function createCrudSchema(collection: string, fields: CrudField[], option
                 type: 'void',
                 title: "{{ t('Add new') }}",
                 'x-component': 'Action.Drawer',
+                'x-component-props': options?.hasDetailPanel ? { width: 800 } : {},
                 properties: {
                   ...buildInlineForm(collection, fields, 'create'),
+                  ...(options?.hasDetailPanel
+                    ? {
+                        detailPanel: {
+                          type: 'void',
+                          'x-component': 'DetailPanel',
+                        },
+                      }
+                    : {}),
                 },
               },
             },

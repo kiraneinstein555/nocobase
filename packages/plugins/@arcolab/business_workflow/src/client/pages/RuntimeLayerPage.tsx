@@ -18,11 +18,13 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { CollectionCRUD } from '../components/CollectionCRUD';
-import { InstanceDetailPanel } from '../components/InstanceDetailPanel';
+import { WorkflowRuntimePanel } from '../components/WorkflowRuntimePanel';
 import { CrudField } from '../schemas/crudSchema';
 import { allCollections } from '../collections';
 
 // ── bw_runtime_instance ──────────────────────────────────────────────────────
+// Note: assignedGroup, assignedTo, is_locked are shown in the WorkflowRuntimePanel
+// inside the Edit drawer — not as table columns, to avoid component resolution errors.
 const instanceFields: CrudField[] = [
   { name: 'definition', title: 'Definition', isAssociation: true },
   { name: 'version', title: 'Version', isAssociation: true },
@@ -101,7 +103,7 @@ export const RuntimeLayerPage: React.FC = () => {
               collectionName="bw_runtime_instance"
               collections={allCollections}
               fields={instanceFields}
-              EditDetailPanel={InstanceDetailPanel}
+              EditDetailPanel={WorkflowRuntimePanel}
             />
           ),
         },

@@ -12,6 +12,7 @@ import { uid } from '@nocobase/utils';
 import { UiSchemaRepository } from '@nocobase/plugin-ui-schema-storage';
 import { getAllFormSchemas } from './form-schemas';
 import { SupportService } from './support-service';
+import { TransitionEngine } from './transition-engine';
 
 const ALL_COLLECTIONS = [
   'bw_master_definition',
@@ -33,10 +34,12 @@ const ALL_COLLECTIONS = [
   'bw_support_group_user',
   'bw_master_transition',
   'bw_workflow_ui_config',
+  'bw_collection_workflow_link',
 ];
 
 export class BusinessWorkflowServer extends Plugin {
   supportService!: SupportService;
+  transitionEngine!: TransitionEngine;
   private _hookedCollections = new Set<string>();
   private _processingRecords = new Set<string>();
   private _syncingInstances = new Set<string>(); // guard against afterSave recursion on bw_runtime_instance
@@ -52,6 +55,7 @@ export class BusinessWorkflowServer extends Plugin {
 
   async load() {
     this.supportService = new SupportService(this.db);
+    this.transitionEngine = new TransitionEngine(this.db, this.app.logger);
 
     const actions: string[] = [];
     for (const collection of ALL_COLLECTIONS) {
@@ -70,6 +74,9 @@ export class BusinessWorkflowServer extends Plugin {
         await collection.sync({ alter: { drop: false } });
       }
     }
+
+    // Scan existing admin forms for bw_runtime_instance and inject Workflow Panel
+    await this.scanAndInjectWorkflowPanels();
 
     // ── Dynamic collection picker API ─────────────────────────────────────
     // Returns the list of user-created business collections for the
@@ -184,7 +191,7 @@ export class BusinessWorkflowServer extends Plugin {
           const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
           const instance = await instanceRepo.findOne({
             filter: { id: instanceId },
-            appends: ['definition', 'version', 'currentState', 'startedByUser'],
+            appends: ['definition', 'version', 'currentState', 'startedByUser', 'assignedGroup', 'assignedTo'],
           });
           if (!instance) {
             ctx.throw(404, 'Instance not found');
@@ -280,7 +287,7 @@ export class BusinessWorkflowServer extends Plugin {
           const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
           const instance = await instanceRepo.findOne({
             filter: { id: instanceId },
-            appends: ['definition', 'version', 'currentState'],
+            appends: ['definition', 'version', 'currentState', 'assignedGroup', 'assignedTo'],
           });
           if (!instance) {
             ctx.throw(404, 'Instance not found');
@@ -563,6 +570,167 @@ export class BusinessWorkflowServer extends Plugin {
           ctx.body = { success: true, results };
           await next();
         },
+
+        // ── Execute a state transition ──────────────────────────────────────
+        // POST /api/bw_workflow:executeTransition
+        // Body: { instanceId, toStateId, comment?, triggerType? }
+        executeTransition: async (ctx: any, next: any) => {
+          const body = ctx.action?.params?.values || ctx.request?.body || {};
+          const { instanceId, toStateId, comment, triggerType } = body;
+
+          if (!instanceId || !toStateId) {
+            ctx.throw(400, 'instanceId and toStateId are required');
+          }
+
+          const userId = ctx.state?.currentUser?.id;
+          const result = await this.transitionEngine.executeTransition({
+            instanceId,
+            toStateId,
+            userId,
+            comment,
+            triggerType: triggerType || 'user',
+          });
+
+          if (!result.success) {
+            ctx.throw(400, result.error);
+          }
+
+          // Trigger writeBack to business record
+          if (result.instance) {
+            const collectionName = result.instance.collection_name;
+            const recordId = result.instance.record_id;
+            if (collectionName && recordId) {
+              try {
+                // Re-fetch as Sequelize model (writeBack uses .get())
+                const freshInst = await ctx.db
+                  .getRepository('bw_runtime_instance')
+                  .findOne({ filter: { id: instanceId } });
+                if (freshInst) {
+                  await (this as any).writeBackWorkflowFields(collectionName, String(recordId), freshInst);
+                }
+              } catch (e: any) {
+                this.app.logger.warn(`[bw] executeTransition writeBack failed: ${e.message}`);
+              }
+            }
+          }
+
+          ctx.body = result;
+          await next();
+        },
+
+        // ── Get available transitions for an instance ───────────────────────
+        // GET /api/bw_workflow:getAvailableTransitions?instanceId=<uuid>
+        getAvailableTransitions: async (ctx: any, next: any) => {
+          const instanceId = ctx.action?.params?.instanceId;
+          if (!instanceId) {
+            ctx.throw(400, 'instanceId is required');
+          }
+
+          const transitions = await this.transitionEngine.getAvailableTransitions(instanceId);
+          ctx.body = { transitions };
+          await next();
+        },
+
+        // ── Toggle instance lock (Kill Switch) ─────────────────────────────
+        // POST /api/bw_workflow:toggleLock
+        // Body: { instanceId, locked: true|false }
+        toggleLock: async (ctx: any, next: any) => {
+          const body = ctx.action?.params?.values || ctx.request?.body || {};
+          const { instanceId, locked } = body;
+
+          if (!instanceId || locked === undefined) {
+            ctx.throw(400, 'instanceId and locked are required');
+          }
+
+          const userId = ctx.state?.currentUser?.id;
+          const result = await this.transitionEngine.toggleLock(instanceId, !!locked, userId);
+
+          if (!result.success) {
+            ctx.throw(400, result.error);
+          }
+
+          ctx.body = result;
+          await next();
+        },
+
+        // ── Link Workflow to Collection ─────────────────────────────────────
+        // POST /api/bw_workflow:linkWorkflow
+        // Body: { collectionName, definitionId }
+        // Called when a user adds a "Business Workflow" field to a collection.
+        // Injects all bw_* fields and registers auto-sync hooks.
+        linkWorkflow: async (ctx: any, next: any) => {
+          const body = ctx.action?.params?.values || ctx.request?.body || {};
+          const { collectionName, definitionId } = body;
+
+          if (!collectionName) {
+            ctx.throw(400, 'collectionName is required');
+          }
+          if (!definitionId) {
+            ctx.throw(400, 'definitionId is required');
+          }
+
+          // Verify the definition exists
+          const defRepo = ctx.db.getRepository('bw_master_definition');
+          if (defRepo) {
+            const def = await defRepo.findOne({ filter: { id: definitionId } });
+            if (!def) {
+              ctx.throw(404, `Workflow definition ${definitionId} not found`);
+            }
+          }
+
+          // Find the active version for this definition
+          const versionRepo = ctx.db.getRepository('bw_master_version');
+          let versionId: string | undefined;
+          if (versionRepo) {
+            const activeVersion = await versionRepo.findOne({
+              filter: { definition_id: definitionId, is_active: true },
+            });
+            if (activeVersion) {
+              versionId = String(activeVersion.get('id'));
+            }
+          }
+
+          // ── Persist the collection → definition link (definition-based binding) ──
+          // This is the single source of truth. It survives server restarts and
+          // does not depend on runtime instance data.
+          const linkRepo = ctx.db.getRepository('bw_collection_workflow_link');
+          if (linkRepo) {
+            const existing = await linkRepo.findOne({ filter: { collection_name: collectionName } }).catch(() => null);
+            if (existing) {
+              await linkRepo.update({
+                filter: { collection_name: collectionName },
+                values: { definition_id: definitionId, active_version_id: versionId || null },
+              });
+            } else {
+              await linkRepo.create({
+                values: {
+                  id: uid(),
+                  collection_name: collectionName,
+                  definition_id: definitionId,
+                  active_version_id: versionId || null,
+                },
+              });
+            }
+          }
+
+          // Inject all bw_* fields into the target collection
+          await this.injectWorkflowField(collectionName);
+
+          // Register auto-sync hooks for the collection
+          this.registerAutoSyncHookForCollection(collectionName, {
+            definitionId,
+            versionId: versionId || '',
+          });
+
+          this.app.logger.info(
+            `[bw] linkWorkflow: linked ${collectionName} → definition ${definitionId} (version=${
+              versionId || 'none'
+            }) — persisted to bw_collection_workflow_link`,
+          );
+
+          ctx.body = { success: true, collectionName, definitionId, versionId };
+          await next();
+        },
       },
     });
 
@@ -577,6 +745,61 @@ export class BusinessWorkflowServer extends Plugin {
     this.app.acl.allow('bw_workflow', 'saveUiConfig', 'loggedIn');
     this.app.acl.allow('bw_workflow', 'getMasterTransitions', 'loggedIn');
     this.app.acl.allow('bw_workflow', 'repairSync', 'loggedIn');
+    this.app.acl.allow('bw_workflow', 'executeTransition', 'loggedIn');
+    this.app.acl.allow('bw_workflow', 'getAvailableTransitions', 'loggedIn');
+    this.app.acl.allow('bw_workflow', 'toggleLock', 'loggedIn');
+    this.app.acl.allow('bw_workflow', 'linkWorkflow', 'loggedIn');
+
+    // ── Auto-inject WorkflowPanelBlockModel into admin drawers ──────────────
+    // The FlowModel persistence pipeline bypasses Sequelize hooks (hooks:false,
+    // disableInsertHook:true). The only reliable hook point is a resourcer
+    // middleware that runs AFTER the flowModels:save / flowModels:insertAdjacent
+    // action has committed the new model tree to the DB.
+    this.app.resourceManager.use(
+      async (ctx: any, next: any) => {
+        if (ctx?.action?.resourceName !== 'flowModels') return next();
+        const actionName = ctx?.action?.actionName;
+        if (actionName !== 'save' && actionName !== 'insertAdjacent') return next();
+
+        // Let the save/insert complete first
+        await next();
+
+        try {
+          // Collect all nodes from the request payload tree, tracking parent UIDs.
+          // In the subModels tree, child nodes don't carry an explicit parentId —
+          // their parent is the node whose subModels object contains them.
+          const values = ctx?.action?.params?.values ?? ctx?.action?.params?.options;
+          if (!values || typeof values !== 'object') return;
+
+          const hits: Array<{ use: string; parentUid: string; uid: string }> = [];
+          const walk = (node: any, parentUid: string | null) => {
+            if (!node || typeof node !== 'object') return;
+            const use = node.use;
+            if ((use === 'CreateFormModel' || use === 'EditFormModel') && parentUid) {
+              const collectionName = node.stepParams?.resourceSettings?.init?.collectionName;
+              if (collectionName === 'bw_runtime_instance') {
+                hits.push({ use, parentUid, uid: node.uid });
+              }
+            }
+            const subModels = node?.subModels;
+            if (subModels && typeof subModels === 'object') {
+              for (const val of Object.values(subModels)) {
+                const items = Array.isArray(val) ? val : [val];
+                for (const child of items) walk(child, node.uid);
+              }
+            }
+          };
+          walk(values, values.parentId || null);
+
+          for (const hit of hits) {
+            await this.injectWorkflowPanelBlock(hit.parentUid, hit.uid);
+          }
+        } catch (err: any) {
+          this.app.logger.warn(`[bw] flowModels middleware auto-inject failed: ${err.message}`);
+        }
+      },
+      { tag: 'bw-auto-inject-workflow-panel' },
+    );
 
     // ── Enrich bw_runtime_instance list/get with the linked business record ──
     // Since collection_name + record_id form a polymorphic reference (can point to
@@ -646,6 +869,82 @@ export class BusinessWorkflowServer extends Plugin {
       { tag: 'bw-instance-linked-record' },
     );
 
+    // ── Auto-trigger linkWorkflow when a "businessWorkflow" field is added ──
+    // When a user adds a Business Workflow field via Collection Manager UI,
+    // we intercept the field creation and trigger bw_* field injection + hook registration.
+    this.db.on('fields.afterCreate', async (fieldModel: any) => {
+      try {
+        const iface = fieldModel.get('interface');
+        if (iface !== 'businessWorkflow') return;
+
+        const collectionName = fieldModel.get('collectionName');
+        const options = fieldModel.get('options') || {};
+        const definitionId = options.bwDefinitionId;
+
+        if (!collectionName) return;
+
+        this.app.logger.info(
+          `[bw] fields.afterCreate: detected businessWorkflow field on ${collectionName}, definitionId=${
+            definitionId || 'none'
+          }`,
+        );
+
+        // Inject all bw_* fields into the target collection
+        await this.injectWorkflowField(collectionName);
+
+        // Find the active version for the selected definition
+        let versionId: string | undefined;
+        if (definitionId) {
+          const versionRepo = this.db.getRepository('bw_master_version');
+          if (versionRepo) {
+            const activeVersion = await versionRepo.findOne({
+              filter: { definition_id: definitionId, is_active: true },
+            });
+            if (activeVersion) {
+              versionId = String(activeVersion.get('id'));
+            }
+          }
+        }
+
+        // ── Persist the collection → definition link ──────────────────────
+        if (definitionId) {
+          const linkRepo = this.db.getRepository('bw_collection_workflow_link');
+          if (linkRepo) {
+            const existing = await linkRepo.findOne({ filter: { collection_name: collectionName } }).catch(() => null);
+            if (existing) {
+              await linkRepo.update({
+                filter: { collection_name: collectionName },
+                values: { definition_id: definitionId, active_version_id: versionId || null },
+              });
+            } else {
+              await linkRepo.create({
+                values: {
+                  id: uid(),
+                  collection_name: collectionName,
+                  definition_id: definitionId,
+                  active_version_id: versionId || null,
+                },
+              });
+            }
+          }
+        }
+
+        // Register auto-sync hooks for the collection
+        this.registerAutoSyncHookForCollection(collectionName, {
+          definitionId: definitionId || '',
+          versionId: versionId || '',
+        });
+
+        this.app.logger.info(
+          `[bw] fields.afterCreate: linked ${collectionName} to workflow definition=${
+            definitionId || 'none'
+          }, version=${versionId || 'none'}`,
+        );
+      } catch (err: any) {
+        this.app.logger.error(`[bw] fields.afterCreate businessWorkflow hook error: ${err.message}`);
+      }
+    });
+
     // ── Inject fields + write back whenever an instance is created or updated ──
     // This is the primary trigger for field injection into business collections.
     // When a user creates/edits an instance and sets collection_name + record_id,
@@ -667,8 +966,8 @@ export class BusinessWorkflowServer extends Plugin {
       const capturedDefId = instance.get('definition_id');
       const capturedVerId = instance.get('version_id');
 
-      // injectWorkflowField is read-heavy + idempotent, safe inside the hook
-      await this.injectWorkflowField(collectionName);
+      // injectRuntimeFields is read-heavy + idempotent, safe inside the hook
+      await this.injectRuntimeFields(collectionName);
 
       // Register hooks for this collection (idempotent)
       this.registerAutoSyncHookForCollection(collectionName, {
@@ -806,6 +1105,9 @@ export class BusinessWorkflowServer extends Plugin {
                 bw_status: null,
                 bw_mode: null,
                 bw_definition_name: null,
+                bw_definition_code: null,
+                bw_definition_description: null,
+                bw_definition_status: null,
                 bw_version_code: null,
                 bw_current_state_name: null,
                 bw_started_by_name: null,
@@ -841,6 +1143,63 @@ export class BusinessWorkflowServer extends Plugin {
       } catch (err: any) {
         this.app.logger.warn(`Support: ${err.message}`);
       }
+    });
+
+    // ── Propagate definition edits to all linked business collection records ──
+    // When a bw_master_definition row is saved (created or updated), bulk-write
+    // the denormalized bw_definition_* columns on every business record that
+    // already references this definition via bw_definition_id.
+    this.db.on('bw_master_definition.afterSave', async (definition: any) => {
+      const definitionId = String(definition.get('id') || '');
+      if (!definitionId) return;
+
+      const newName = definition.get('name') || '';
+      const newCode = definition.get('code') || '';
+      const newDescription = definition.get('description') || '';
+      const newStatus = definition.get('status') || '';
+
+      setImmediate(async () => {
+        try {
+          const linkRepo = this.db.getRepository('bw_collection_workflow_link');
+          if (!linkRepo) return;
+
+          const links = await linkRepo
+            .find({ filter: { definition_id: definitionId }, paginate: false } as any)
+            .catch(() => [] as any[]);
+
+          for (const link of links) {
+            const collectionName = link.get('collection_name') as string | undefined;
+            if (!collectionName) continue;
+
+            const col = this.db.getCollection(collectionName);
+            if (!col) continue;
+
+            const repo = this.db.getRepository(collectionName);
+            if (!repo) continue;
+
+            try {
+              await repo.update({
+                filter: { bw_definition_id: definitionId },
+                values: {
+                  bw_definition_name: newName,
+                  bw_definition_code: newCode,
+                  bw_definition_description: newDescription,
+                  bw_definition_status: newStatus,
+                },
+              });
+              this.app.logger.info(
+                `[bw] definition.afterSave: propagated bw_definition_* to ${collectionName} for definition=${definitionId} (name=${newName})`,
+              );
+            } catch (err: any) {
+              this.app.logger.warn(
+                `[bw] definition.afterSave: failed to propagate to ${collectionName}: ${err.message}`,
+              );
+            }
+          }
+        } catch (err: any) {
+          this.app.logger.error(`[bw] bw_master_definition.afterSave hook error: ${err.message}`);
+        }
+      });
     });
 
     // Seed form schemas, re-inject workflow fields, and seed master collection metadata on every startup
@@ -1139,22 +1498,39 @@ export class BusinessWorkflowServer extends Plugin {
    * On startup, re-inject bw_workflow_instance fields into every collection
    * that is already attached to an active version.  This ensures the fields
    * survive server restarts (in-memory field definitions are rebuilt).
+   *
+   * Sources (highest priority first):
+   *   1. bw_collection_workflow_link table (explicit definition-based binding)
+   *   2. bw_runtime_instance rows (legacy instance-based binding)
    */
   private async reloadWorkflowFieldInjections() {
     try {
-      // Scan all existing instances to find every collection_name that has been
-      // connected to a workflow.  Re-inject fields on each restart so in-memory
-      // field definitions (and bw_* columns) survive server restarts.
-      const instanceRepo = this.db.getRepository('bw_runtime_instance');
-      if (!instanceRepo) return;
-
-      const instances = await instanceRepo.find({ paginate: false } as any);
       const seen = new Set<string>();
-      for (const inst of instances) {
-        const collectionName = inst.get('collection_name') as string | undefined;
-        if (collectionName && !seen.has(collectionName)) {
-          seen.add(collectionName);
-          await this.injectWorkflowField(collectionName);
+
+      // Source 1: explicit definition-based links (definition-first binding)
+      const linkRepo = this.db.getRepository('bw_collection_workflow_link');
+      if (linkRepo) {
+        const links = await linkRepo.find({ paginate: false } as any).catch(() => [] as any[]);
+        for (const link of links) {
+          const collectionName = link.get('collection_name') as string | undefined;
+          if (collectionName && !seen.has(collectionName)) {
+            seen.add(collectionName);
+            await this.injectWorkflowField(collectionName);
+            await this.injectRuntimeFields(collectionName);
+          }
+        }
+      }
+
+      // Source 2: scan existing instance rows (legacy / instance-first binding)
+      const instanceRepo = this.db.getRepository('bw_runtime_instance');
+      if (instanceRepo) {
+        const instances = await instanceRepo.find({ paginate: false } as any);
+        for (const inst of instances) {
+          const collectionName = inst.get('collection_name') as string | undefined;
+          if (collectionName && !seen.has(collectionName)) {
+            seen.add(collectionName);
+            await this.injectRuntimeFields(collectionName);
+          }
         }
       }
 
@@ -1185,8 +1561,24 @@ export class BusinessWorkflowServer extends Plugin {
         { definitionId: string; versionId: string; currentStateId?: string }
       >();
 
+      // Priority 0: explicit definition-based links (definition-first binding)
+      // These override anything from instance rows for the same collection.
+      const linkRepo = this.db.getRepository('bw_collection_workflow_link');
+      if (linkRepo) {
+        const links = await linkRepo.find({ paginate: false } as any).catch(() => [] as any[]);
+        for (const link of links) {
+          const cn = link.get('collection_name') as string;
+          if (!cn) continue;
+          collectionVersionMap.set(cn, {
+            definitionId: (link.get('definition_id') as string) || '',
+            versionId: (link.get('active_version_id') as string) || '',
+          });
+        }
+      }
+
       for (const inst of instances) {
         const cn = inst.get('collection_name') as string;
+        // Only use instance meta if we don't already have link-table meta
         if (cn && !collectionVersionMap.has(cn)) {
           collectionVersionMap.set(cn, {
             definitionId: inst.get('definition_id') as string,
@@ -1342,6 +1734,7 @@ export class BusinessWorkflowServer extends Plugin {
   /**
    * Resolve a default workflow definition + version + start-state for a
    * business collection.  Resolution order:
+   *   0. bw_collection_workflow_link table (explicit admin-configured binding)
    *   1. Most recent runtime instance already linked to this collection
    *   2. Any active definition that owns an active version (global fallback)
    */
@@ -1349,6 +1742,38 @@ export class BusinessWorkflowServer extends Plugin {
     collectionName: string,
   ): Promise<{ definitionId: string; versionId: string; startStateId: string | null } | null> {
     try {
+      // Strategy 0: explicit collection → definition link (definition-based binding)
+      const linkRepo = this.db.getRepository('bw_collection_workflow_link');
+      if (linkRepo) {
+        const link = await linkRepo.findOne({ filter: { collection_name: collectionName } }).catch(() => null);
+        if (link) {
+          const defId = link.get('definition_id') as string;
+          let verId = link.get('active_version_id') as string | undefined;
+
+          // If stored version is absent, re-resolve the active version
+          if (!verId && defId) {
+            const versionRepo = this.db.getRepository('bw_master_version');
+            if (versionRepo) {
+              const av = await versionRepo.findOne({ filter: { definition_id: defId, is_active: true } });
+              if (av) verId = av.get('id') as string;
+            }
+          }
+
+          if (defId && verId) {
+            const stateRepo = this.db.getRepository('bw_master_state');
+            let startStateId: string | null = null;
+            if (stateRepo) {
+              const ss = await stateRepo.findOne({ filter: { version_id: verId, is_start: true } });
+              if (ss) startStateId = ss.get('id') as string;
+            }
+            this.app.logger.debug(
+              `[bw] findDefaultWorkflow(${collectionName}): resolved via link table def=${defId}, ver=${verId}`,
+            );
+            return { definitionId: defId, versionId: verId, startStateId };
+          }
+        }
+      }
+
       // Strategy 1: re-use definition/version from the most recent instance for this collection
       const instanceRepo = this.db.getRepository('bw_runtime_instance');
       if (instanceRepo) {
@@ -1623,6 +2048,22 @@ export class BusinessWorkflowServer extends Plugin {
             }
           }
 
+          // ── Resolve initial assignment from start state config ─────────
+          let initialGroupId: string | null = null;
+          let initialAssignedTo: number | string | null = null;
+          if (startStateId) {
+            const stateRepo = this.db.getRepository('bw_master_state');
+            if (stateRepo) {
+              const startState = await stateRepo.findOne({ filter: { id: startStateId } });
+              if (startState) {
+                initialGroupId = (startState.get('assigned_group_id') as string) || null;
+                if (initialGroupId) {
+                  initialAssignedTo = await this.transitionEngine.resolveAssigneePublic(initialGroupId);
+                }
+              }
+            }
+          }
+
           // ── Create the runtime instance ────────────────────────────────
           // Ensure started_at and started_by are always populated
           const resolvedStartedAt = recordStartedAt || new Date();
@@ -1639,6 +2080,8 @@ export class BusinessWorkflowServer extends Plugin {
               mode: recordMode || 'enforced',
               started_at: resolvedStartedAt,
               started_by: resolvedStartedBy,
+              assigned_group_id: initialGroupId,
+              assigned_to: initialAssignedTo,
             },
           });
 
@@ -1748,16 +2191,14 @@ export class BusinessWorkflowServer extends Plugin {
   }
 
   /**
-   * Inject workflow fields into a business collection.
+   * Inject definition-level fields into a business collection (called when a definition is connected).
    *
-   * Uses NocoBase's standard field-creation pipeline (fieldsRepo.create with
-   * context) which triggers the full hook chain:
-   *   beforeInitOptions → INSERT → model.load() → afterCreateForForeignKeyField → collection.sync()
+   * Creates ONLY fields corresponding to bw_master_definition:
+   *   - bw_definition  (belongsTo → bw_master_definition, FK: bw_definition_id)
+   *   - bw_definition_name, bw_definition_code, bw_definition_description, bw_definition_status
    *
-   * For belongsTo fields, the FK scalar column (e.g. bw_definition_id) is
-   * automatically created by NocoBase's afterCreateForForeignKeyField hook.
-   *
-   * Idempotent — safe to call on every startup or every instance save.
+   * Runtime/instance fields are NOT created here — use injectRuntimeFields() when an instance starts.
+   * Idempotent — safe to call multiple times.
    */
   private async injectWorkflowField(collectionName: string): Promise<void> {
     if (!collectionName || collectionName.startsWith('bw_')) return;
@@ -1765,6 +2206,123 @@ export class BusinessWorkflowServer extends Plugin {
     const collection = this.db.getCollection(collectionName);
     if (!collection) {
       this.app.logger.warn(`[bw] injectWorkflowField: collection not found: ${collectionName}`);
+      return;
+    }
+
+    const fieldsRepo = this.db.getRepository('fields');
+    if (!fieldsRepo) return;
+
+    // ── Definition reference ───────────────────────────────────────────────
+    const definitionAssoc = {
+      name: 'bw_definition',
+      type: 'belongsTo',
+      target: 'bw_master_definition',
+      foreignKey: 'bw_definition_id',
+      targetKey: 'id',
+      interface: 'm2o',
+      uiSchema: {
+        type: 'object',
+        title: 'Workflow Definition',
+        'x-component': 'AssociationField',
+        'x-component-props': { multiple: false, fieldNames: { value: 'id', label: 'name' } },
+      },
+    };
+
+    // ── Denormalized scalars mirroring bw_master_definition fields ─────────
+    const definitionScalars: Array<{ name: string; type: string; interface: string; uiSchema: any }> = [
+      {
+        name: 'bw_definition_name',
+        type: 'string',
+        interface: 'input',
+        uiSchema: { title: 'Workflow Definition', 'x-component': 'Input' },
+      },
+      {
+        name: 'bw_definition_code',
+        type: 'string',
+        interface: 'input',
+        uiSchema: { title: 'Workflow Code', 'x-component': 'Input' },
+      },
+      {
+        name: 'bw_definition_description',
+        type: 'text',
+        interface: 'textarea',
+        uiSchema: { title: 'Workflow Description', 'x-component': 'Input.TextArea' },
+      },
+      {
+        name: 'bw_definition_status',
+        type: 'string',
+        interface: 'select',
+        uiSchema: {
+          title: 'Definition Status',
+          'x-component': 'Select',
+          enum: [
+            { label: 'Draft', value: 'draft' },
+            { label: 'Active', value: 'active' },
+            { label: 'Retired', value: 'retired' },
+          ],
+        },
+      },
+    ];
+
+    const allDefinitionFields = [definitionAssoc, ...definitionScalars];
+    for (const f of allDefinitionFields) {
+      const existing = await fieldsRepo.findOne({ filter: { collectionName, name: f.name } }).catch(() => null);
+      if (existing) {
+        if (!collection.getField(f.name)) {
+          const opts = existing.toJSON ? existing.toJSON() : existing;
+          collection.setField(f.name, opts);
+        }
+        continue;
+      }
+      const { name, ...rest } = f as any;
+      try {
+        await fieldsRepo.create({ values: { collectionName, name, ...rest }, context: {} });
+      } catch (err: any) {
+        if (!err.message?.includes('already exists')) {
+          this.app.logger.warn(`[bw] Could not create field ${name} on ${collectionName}: ${err.message}`);
+        }
+      }
+    }
+
+    // Fix: bw_definition_id FK should default to null, not a generated UUID
+    try {
+      const fkField = await fieldsRepo
+        .findOne({ filter: { collectionName, name: 'bw_definition_id' } })
+        .catch(() => null);
+      if (fkField && fkField.get('type') === 'uuid') {
+        const opts = (fkField.get('options') as any) || {};
+        if (opts.defaultValue !== null) {
+          await fieldsRepo.update({
+            filter: { collectionName, name: 'bw_definition_id' },
+            values: { options: { ...opts, defaultValue: null } },
+          });
+        }
+      }
+    } catch (_) {
+      /* best-effort */
+    }
+
+    this.app.logger.info(`[bw] Injected definition fields into ${collectionName}`);
+  }
+
+  /**
+   * Inject runtime/instance-tracking fields into a business collection.
+   *
+   * Uses NocoBase's standard field-creation pipeline (fieldsRepo.create with
+   * context) which triggers the full hook chain:
+   *   beforeInitOptions → INSERT → model.load() → afterCreateForForeignKeyField → collection.sync()
+   *
+   * For belongsTo fields, the FK scalar column (e.g. bw_workflow_instance_id) is
+   * automatically created by NocoBase's afterCreateForForeignKeyField hook.
+   *
+   * Called lazily when an instance starts. Idempotent — safe to call multiple times.
+   */
+  private async injectRuntimeFields(collectionName: string): Promise<void> {
+    if (!collectionName || collectionName.startsWith('bw_')) return;
+
+    const collection = this.db.getCollection(collectionName);
+    if (!collection) {
+      this.app.logger.warn(`[bw] injectRuntimeFields: collection not found: ${collectionName}`);
       return;
     }
 
@@ -1801,12 +2359,6 @@ export class BusinessWorkflowServer extends Plugin {
             { label: 'Enforced', value: 'enforced' },
           ],
         },
-      },
-      {
-        name: 'bw_definition_name',
-        type: 'string',
-        interface: 'input',
-        uiSchema: { title: 'Workflow Definition', 'x-component': 'Input' },
       },
       {
         name: 'bw_version_code',
@@ -1866,20 +2418,6 @@ export class BusinessWorkflowServer extends Plugin {
           'x-component': 'AssociationField',
           'x-read-pretty': true,
           'x-component-props': { multiple: false, fieldNames: { value: 'id', label: 'status' } },
-        },
-      },
-      {
-        name: 'bw_definition',
-        type: 'belongsTo',
-        target: 'bw_master_definition',
-        foreignKey: 'bw_definition_id',
-        targetKey: 'id',
-        interface: 'm2o',
-        uiSchema: {
-          type: 'object',
-          title: 'Workflow Definition',
-          'x-component': 'AssociationField',
-          'x-component-props': { multiple: false, fieldNames: { value: 'id', label: 'name' } },
         },
       },
       {
@@ -2015,7 +2553,7 @@ export class BusinessWorkflowServer extends Plugin {
       }
     }
 
-    this.app.logger.info(`[bw] Injected workflow fields into ${collectionName}`);
+    this.app.logger.info(`[bw] Injected runtime fields into ${collectionName}`);
   }
 
   /**
@@ -2037,9 +2575,9 @@ export class BusinessWorkflowServer extends Plugin {
       const col = this.db.getCollection(collectionName);
       if (!col) return;
 
-      // Ensure bw_* fields are injected before we write to them
+      // Ensure runtime fields are injected before we write to them
       if (!col.getField('bw_status')) {
-        await this.injectWorkflowField(collectionName);
+        await this.injectRuntimeFields(collectionName);
         // Re-check after injection
         if (!col.getField('bw_status')) {
           this.app.logger.warn(`[bw] writeBack: fields still not injected for ${collectionName}, skipping`);
@@ -2093,7 +2631,12 @@ export class BusinessWorkflowServer extends Plugin {
         try {
           const defRepo = this.db.getRepository('bw_master_definition');
           const def = defRepo ? await defRepo.findOne({ filter: { id: definitionId } }) : null;
-          if (def) values['bw_definition_name'] = def.get('name') || '';
+          if (def) {
+            values['bw_definition_name'] = def.get('name') || '';
+            values['bw_definition_code'] = def.get('code') || '';
+            values['bw_definition_description'] = def.get('description') || '';
+            values['bw_definition_status'] = def.get('status') || '';
+          }
         } catch (_) {
           /* skip */
         }
@@ -2164,6 +2707,100 @@ export class BusinessWorkflowServer extends Plugin {
         // Schema didn't exist; ignore
       }
       await repo.insert(schema);
+    }
+  }
+
+  /**
+   * Auto-inject WorkflowPanelBlockModel into a BlockGridModel that already
+   * contains a Create/Edit form for bw_runtime_instance.
+   *
+   * @param blockGridUid  The uid of the parent BlockGridModel
+   * @param formModelUid  The uid of the form model (used to determine sort order)
+   */
+  private async injectWorkflowPanelBlock(blockGridUid: string, _formModelUid: string) {
+    const flowRepo = this.db.getRepository('flowModels') as any;
+    if (!flowRepo) return;
+
+    const treeRepo = this.db.getRepository('flowModelTreePath');
+    if (!treeRepo) return;
+
+    // Find direct children of blockGridUid (depth=1) via tree paths
+    const childPaths = await treeRepo.find({
+      filter: { ancestor: blockGridUid, depth: 1 },
+    });
+    const childUids = childPaths.map((p: any) => p.get('descendant') as string);
+
+    if (childUids.length > 0) {
+      // Check if a WorkflowPanelBlockModel already exists among siblings
+      const existing = await flowRepo.find({
+        filter: { uid: { $in: childUids }, 'options.use': 'WorkflowPanelBlockModel' },
+      });
+      if (existing.length > 0) {
+        this.app.logger.debug(`[bw] WorkflowPanelBlockModel already exists in BlockGrid ${blockGridUid}`);
+        return;
+      }
+    }
+
+    // Find the max sort among sibling tree paths
+    let maxSort = 0;
+    for (const cp of childPaths) {
+      const sort = (cp.get('sort') as number) ?? 0;
+      if (sort > maxSort) maxSort = sort;
+    }
+
+    const panelUid = uid();
+
+    // Use upsertModel which handles tree paths correctly
+    await flowRepo.upsertModel({
+      uid: panelUid,
+      use: 'WorkflowPanelBlockModel',
+      parentId: blockGridUid,
+      subKey: 'items',
+      subType: 'array',
+      sortIndex: maxSort + 1,
+      stepParams: {},
+      flowRegistry: {},
+    });
+
+    this.app.logger.info(`[bw] Auto-injected WorkflowPanelBlockModel (${panelUid}) into BlockGrid ${blockGridUid}`);
+  }
+
+  /**
+   * Scan existing flowModels for Create/Edit forms targeting bw_runtime_instance
+   * and inject WorkflowPanelBlockModel if missing.
+   */
+  private async scanAndInjectWorkflowPanels() {
+    const flowRepo = this.db.getRepository('flowModels');
+    if (!flowRepo) return;
+
+    const treeRepo = this.db.getRepository('flowModelTreePath');
+    if (!treeRepo) return;
+
+    // Find all Create/Edit form models for bw_runtime_instance
+    const formModels = await flowRepo.find({
+      filter: {
+        $or: [{ 'options.use': 'CreateFormModel' }, { 'options.use': 'EditFormModel' }],
+      },
+    });
+
+    for (const fm of formModels) {
+      const options = fm.get('options') as any;
+      const collectionName = options?.stepParams?.resourceSettings?.init?.collectionName;
+      if (collectionName !== 'bw_runtime_instance') continue;
+
+      const formUid = fm.get('uid') as string;
+      // Find parent via tree path (depth=1 ancestor)
+      const parentPath = await treeRepo.findOne({
+        filter: { descendant: formUid, depth: 1 },
+      });
+      const parentId = parentPath?.get('ancestor') as string;
+      if (!parentId) continue;
+
+      try {
+        await this.injectWorkflowPanelBlock(parentId, formUid);
+      } catch (err: any) {
+        this.app.logger.warn(`[bw] scanAndInject failed for BlockGrid ${parentId}: ${err.message}`);
+      }
     }
   }
 
