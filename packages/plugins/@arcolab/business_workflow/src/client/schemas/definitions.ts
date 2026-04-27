@@ -273,6 +273,11 @@ export const definitionsSchema: ISchema = {
                 danger: true,
               },
             },
+            viewWorkflow: {
+              type: 'void',
+              title: 'View Workflow',
+              'x-component': 'WorkflowRowAction',
+            },
           },
         },
       },

@@ -20,29 +20,28 @@
  * server-side hook when a form is created for bw_runtime_instance.
  */
 
+/**
+ * WorkflowPanelBlockModel
+ *
+ * Bridge FlowModel context to WorkflowRuntimePanel without URL parsing:
+ * - pass the live form record from context
+ * - pass collection/record keys from view args when available
+ * - let WorkflowRuntimePanel decide final instance resolution
+ */
+
 import React from 'react';
 import { tExpr } from '@nocobase/flow-engine';
-import { BlockModel, RecordProvider } from '@nocobase/client';
+import { BlockModel } from '@nocobase/client';
 import { WorkflowRuntimePanel } from '../components/WorkflowRuntimePanel';
 
 export class WorkflowPanelBlockModel extends BlockModel {
   renderComponent() {
-    const filterByTk = this.context?.view?.inputArgs?.filterByTk;
-    const collectionName = this.context?.view?.inputArgs?.collectionName;
+    const inputArgs = this.context?.view?.inputArgs || {};
+    const contextRecord = this.context?.record;
+    const collectionName = inputArgs?.collectionName || this.context?.collection?.name;
+    const recordId = inputArgs?.filterByTk ?? contextRecord?.id;
 
-    // Only show for bw_runtime_instance
-    if (collectionName && collectionName !== 'bw_runtime_instance') {
-      return null;
-    }
-
-    // Build a minimal record object that WorkflowRuntimePanel expects
-    const record = filterByTk ? { id: filterByTk } : {};
-
-    return (
-      <RecordProvider record={record}>
-        <WorkflowRuntimePanel instanceId={filterByTk} />
-      </RecordProvider>
-    );
+    return <WorkflowRuntimePanel collectionName={collectionName} recordId={recordId} recordData={contextRecord} />;
   }
 }
 

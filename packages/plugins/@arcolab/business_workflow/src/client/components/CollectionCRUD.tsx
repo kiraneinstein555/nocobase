@@ -27,6 +27,7 @@ import {
 } from '@nocobase/client';
 import { App } from 'antd';
 import { createCrudSchema, CrudField } from '../schemas/crudSchema';
+import { WorkflowRowAction } from './WorkflowRowAction';
 
 const useCancelActionProps = () => {
   const { setVisible } = useActionContext();
@@ -161,6 +162,7 @@ export const CollectionCRUD: React.FC<CollectionCRUDProps> = ({
         components={{
           FilterAction,
           DetailPanel,
+          WorkflowRowAction,
         }}
       />
     </ExtendCollectionsProvider>

@@ -8,3 +8,10 @@
  */
 
 export { WorkflowPanelBlockModel } from './WorkflowPanelBlockModel';
+
+import { ModelConstructor } from '@nocobase/flow-engine';
+import { WorkflowPanelBlockModel } from './WorkflowPanelBlockModel';
+
+export default {
+  WorkflowPanelBlockModel,
+} as Record<string, ModelConstructor>;

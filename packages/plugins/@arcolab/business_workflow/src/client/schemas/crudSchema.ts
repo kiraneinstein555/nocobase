@@ -159,6 +159,11 @@ export function createCrudSchema(collection: string, fields: CrudField[], option
               },
             },
           },
+          viewWorkflow: {
+            type: 'void',
+            title: 'View Workflow',
+            'x-component': 'WorkflowRowAction',
+          },
         },
       },
     },

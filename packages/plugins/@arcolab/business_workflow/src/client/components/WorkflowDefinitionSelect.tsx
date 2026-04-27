@@ -31,7 +31,13 @@ const InternalSelect: React.FC<{
     api
       .request({
         url: 'bw_workflow:listTargetOptions',
-        params: { target: 'bw_master_definition', labelField: 'name' },
+        params: {
+          target: 'bw_master_definition',
+          labelField: 'name',
+          filter: {
+            is_active: true,
+          },
+        },
       })
       .then((res: any) => {
         if (cancelled) return;
@@ -75,7 +81,13 @@ const ReadPretty: React.FC<{ value?: string }> = ({ value }) => {
     api
       .request({
         url: 'bw_workflow:listTargetOptions',
-        params: { target: 'bw_master_definition', labelField: 'name' },
+        params: {
+          target: 'bw_master_definition',
+          labelField: 'name',
+          filter: {
+            is_active: true,
+          },
+        },
       })
       .then((res: any) => {
         if (cancelled) return;

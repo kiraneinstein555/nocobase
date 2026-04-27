@@ -1217,6 +1217,10 @@ export class BusinessWorkflowServer extends Plugin {
     // Solution: intercept collection:create and collection:update responses.
     // After the core handler runs, wait briefly for the deferred hook to
     // finish, then re-fetch the record so the response carries full data.
+    //
+    // CRITICAL FIX: Only apply to collections that are actually hooked
+    // (this._hookedCollections). Skip all other collections to avoid
+    // unnecessary delays and errors on unrelated collections.
     this.app.resourcer.use(
       async (ctx: any, next: any) => {
         await next();
@@ -1225,8 +1229,13 @@ export class BusinessWorkflowServer extends Plugin {
         const actionName = ctx.action?.actionName;
         if (!resourceName || !actionName) return;
         if (!['create', 'update'].includes(actionName)) return;
-        // Only apply to business collections that have workflow hooks
-        if (resourceName.startsWith('bw_') || !this._hookedCollections.has(resourceName)) return;
+
+        // === CRITICAL FILTER ===
+        // Only apply enrichment to workflow-hooked collections.
+        // Skip bw_* collections and any collection that doesn't have auto-sync hooks.
+        if (resourceName.startsWith('bw_') || !this._hookedCollections.has(resourceName)) {
+          return;
+        }
 
         // The record was just inserted/updated. The setImmediate hooks are
         // queued but haven't executed. We wait a short tick for them to

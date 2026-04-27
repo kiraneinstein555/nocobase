@@ -42,7 +42,7 @@ export class BusinessWorkflowFieldInterface extends CollectionFieldInterface {
     type: 'string',
     uiSchema: {
       type: 'string',
-      title: 'Workflow',
+      title: 'Business Workflow',
       // BusinessWorkflowFieldRenderer is registered globally in plugin.tsx.
       // It shows the WorkflowRuntimePanel (state + transitions + chart) when
       // the record has an instance, or a "pending" badge in create mode.
@@ -52,15 +52,8 @@ export class BusinessWorkflowFieldInterface extends CollectionFieldInterface {
   };
 
   properties = {
-    // Field name is locked — always "bw_master_definition"
-    // Overriding it here as read-only prevents the user from renaming it.
     name: {
-      type: 'string',
-      title: `{{t("Field Name", { ns: "${NAMESPACE}" })}}`,
-      'x-decorator': 'FormItem',
-      'x-component': 'Input',
-      'x-component-props': { disabled: true },
-      'x-initializer-props': { disabled: true },
+      'x-hidden': true,
     },
     bwDefinitionId: {
       type: 'string',
