@@ -54,7 +54,9 @@ export default class RequestInterceptionTrigger extends Trigger {
     const collection = dataSource.collectionManager.getCollection(resourceName);
 
     if (!collection) {
-      context.logger.warn(`[Workflow pre-action]: collection "${resourceName}" not found`);
+      // Many resources are action-only/non-collection (e.g. app, auth, pm, custom resources).
+      // Skipping interception silently avoids log noise while preserving behavior.
+      context.logger.debug(`[Workflow pre-action]: skip non-collection resource "${resourceName}"`);
       return next();
     }
 

@@ -148,8 +148,8 @@ export const WorkflowRuntimePanel: React.FC<WorkflowRuntimePanelProps> = observe
     const currentStateName: string = instance?.currentState?.name ?? '';
     const currentStateCode: string = instance?.currentState?.code ?? '';
     const currentStatus: string = instance?.status ?? '';
-    const isLocked: boolean = !!instance?.is_locked;
-    const isEndState: boolean = !!instance?.currentState?.is_end;
+    const isLocked = !!instance?.is_locked;
+    const isEndState = !!instance?.currentState?.is_end;
     const assignedGroupName: string = instance?.assignedGroup?.name ?? '';
     const assignedToName: string = instance?.assignedTo?.nickname ?? instance?.assignedTo?.username ?? '';
 
@@ -206,6 +206,9 @@ export const WorkflowRuntimePanel: React.FC<WorkflowRuntimePanelProps> = observe
             <TransitionButtons
               instanceId={instanceId}
               isLocked={isLocked}
+              currentStateName={currentStateName}
+              assignedGroupName={assignedGroupName}
+              assignedToName={assignedToName}
               onTransitionComplete={handleTransitionComplete}
               onLockToggle={handleLockToggle}
             />

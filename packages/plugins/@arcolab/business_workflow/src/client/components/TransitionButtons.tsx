@@ -40,6 +40,11 @@ interface AvailableTransition {
   isEndState: boolean;
 }
 
+interface AllowedAction {
+  id: string;
+  name: string;
+}
+
 // Pick a button style based on transition semantics
 function getButtonStyle(t: AvailableTransition): {
   type: 'primary' | 'default' | 'dashed';
@@ -65,6 +70,9 @@ function getButtonStyle(t: AvailableTransition): {
 interface TransitionButtonsProps {
   instanceId: string;
   isLocked: boolean;
+  currentStateName?: string;
+  assignedGroupName?: string;
+  assignedToName?: string;
   onTransitionComplete?: () => void;
   onLockToggle?: (locked: boolean) => void;
 }
@@ -72,6 +80,9 @@ interface TransitionButtonsProps {
 export const TransitionButtons: React.FC<TransitionButtonsProps> = ({
   instanceId,
   isLocked,
+  currentStateName,
+  assignedGroupName,
+  assignedToName,
   onTransitionComplete,
   onLockToggle,
 }) => {
@@ -82,15 +93,24 @@ export const TransitionButtons: React.FC<TransitionButtonsProps> = ({
   const [comment, setComment] = useState('');
   const [lockLoading, setLockLoading] = useState(false);
 
-  const { data, loading, refresh } = useRequest<{ transitions: AvailableTransition[] }>(
+  const { data, loading, refresh } = useRequest<{
+    transitions: AvailableTransition[];
+    allowedActions: AllowedAction[];
+  }>(
     () =>
-      api
-        .request({ url: 'bw_workflow:getAvailableTransitions', params: { instanceId } })
-        .then((res) => res.data?.data || { transitions: [] }),
+      api.request({ url: 'bw_workflow:getAvailableTransitions', params: { instanceId } }).then((res) => {
+        const payload = res.data?.data ?? res.data ?? {};
+        return {
+          transitions: payload.transitions ?? [],
+          allowedActions: payload.allowedActions ?? null,
+        };
+      }),
     { ready: !!instanceId, refreshDeps: [instanceId] },
   );
 
   const transitions: AvailableTransition[] = data?.transitions || [];
+  const allowedActions: AllowedAction[] | null = data?.allowedActions ?? null;
+  const visibleActions = transitions.filter((action) => allowedActions?.some((a) => a.id === action.transitionId));
 
   const handleTransitionClick = useCallback((t: AvailableTransition) => {
     setPendingTransition(t);
@@ -116,7 +136,7 @@ export const TransitionButtons: React.FC<TransitionButtonsProps> = ({
         },
       });
 
-      const result = res.data?.data;
+      const result = res.data?.data ?? res.data;
       if (result?.success) {
         message.success(
           `Transitioned to "${pendingTransition.toStateName}"${
@@ -162,13 +182,21 @@ export const TransitionButtons: React.FC<TransitionButtonsProps> = ({
     return <Spin size="small" />;
   }
 
+  if (!allowedActions) return null;
+
+  const noActionsMessage = (
+    <div style={{ color: '#8c8c8c', fontSize: 13, lineHeight: 1.6 }}>
+      <div>You have completed your task.</div>
+      {assignedGroupName ? <div>Waiting for {assignedGroupName}.</div> : null}
+      <div>Current State: {currentStateName || 'Unknown'}</div>
+    </div>
+  );
+
   return (
     <div style={{ marginBottom: 16 }}>
       {/* Transition Buttons */}
       <Space wrap size="middle">
-        {transitions.length === 0 && !isLocked && (
-          <span style={{ color: '#8c8c8c', fontSize: 13 }}>No transitions available (final state or no config)</span>
-        )}
+        {!isLocked && visibleActions.length === 0 && noActionsMessage}
 
         {isLocked && (
           <Tooltip title="Instance is locked — unlock to enable transitions">
@@ -179,7 +207,7 @@ export const TransitionButtons: React.FC<TransitionButtonsProps> = ({
         )}
 
         {!isLocked &&
-          transitions.map((t) => {
+          visibleActions.map((t) => {
             const style = getButtonStyle(t);
             return (
               <Tooltip key={t.transitionId} title={`${t.name} → ${t.toStateName}`}>
@@ -196,6 +224,12 @@ export const TransitionButtons: React.FC<TransitionButtonsProps> = ({
               </Tooltip>
             );
           })}
+
+        {!isLocked && (
+          <span style={{ color: visibleActions.length > 0 ? '#1677ff' : '#8c8c8c', fontSize: 12 }}>
+            {visibleActions.length > 0 ? 'Your action required' : `Current State: ${currentStateName || 'Unknown'}`}
+          </span>
+        )}
 
         <Divider type="vertical" />
 

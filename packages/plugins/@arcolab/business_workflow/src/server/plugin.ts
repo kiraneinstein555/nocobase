@@ -78,6 +78,8 @@ export class BusinessWorkflowServer extends Plugin {
     // Scan existing admin forms for bw_runtime_instance and inject Workflow Panel
     await this.scanAndInjectWorkflowPanels();
 
+    await this.validateWorkflowConfig();
+
     // ── Dynamic collection picker API ─────────────────────────────────────
     // Returns the list of user-created business collections for the
     // collection_name dropdown in bw_runtime_instance (Dry-Run attachment).
@@ -87,668 +89,677 @@ export class BusinessWorkflowServer extends Plugin {
     // in this table, so complex exclusion lists are unnecessary.
     const SYSTEM_EXCLUDED_NAMES = new Set(['users', 'roles']);
 
-    this.app.resourcer.define({
-      name: 'bw_workflow',
-      actions: {
-        listCollections: async (ctx: any, next: any) => {
-          const repo = ctx.db.getRepository('collections');
-          if (!repo) {
-            ctx.body = [];
-            return next();
-          }
+    const bwWorkflowActions = {
+      // GET /api/bw_workflow:configHealth
+      // Always returns structured status (never throws).
+      configHealth: async (ctx: any, next: any) => {
+        const health = await this.getWorkflowConfigHealth();
+        ctx.body = health;
+        await next();
+      },
+      listCollections: async (ctx: any, next: any) => {
+        const repo = ctx.db.getRepository('collections');
+        if (!repo) {
+          ctx.body = [];
+          return next();
+        }
 
-          const records = await repo.find({ paginate: false });
-          const options = records
-            .filter((r: any) => !SYSTEM_EXCLUDED_NAMES.has(r.get('name')))
-            .map((r: any) => ({
-              label: r.get('title') || r.get('name'),
-              value: r.get('name'),
-            }))
-            .sort((a: any, b: any) => a.label.localeCompare(b.label));
+        const records = await repo.find({ paginate: false });
+        const options = records
+          .filter((r: any) => !SYSTEM_EXCLUDED_NAMES.has(r.get('name')))
+          .map((r: any) => ({
+            label: r.get('title') || r.get('name'),
+            value: r.get('name'),
+          }))
+          .sort((a: any, b: any) => a.label.localeCompare(b.label));
 
-          // Return plain array — avoids any response-wrapper ambiguity on the client
-          ctx.body = options;
-          await next();
-        },
+        // Return plain array — avoids any response-wrapper ambiguity on the client
+        ctx.body = options;
+        await next();
+      },
 
-        // ── Return field definitions for a business collection ──────────────
-        // GET /api/bw_workflow:getCollectionFields?collectionName=log_book_01
-        getCollectionFields: async (ctx: any, next: any) => {
-          const collectionName = ctx.action?.params?.collectionName;
-          if (!collectionName) {
-            ctx.body = { fields: [] };
-            return next();
-          }
+      // ── Return field definitions for a business collection ──────────────
+      // GET /api/bw_workflow:getCollectionFields?collectionName=log_book_01
+      getCollectionFields: async (ctx: any, next: any) => {
+        const collectionName = ctx.action?.params?.collectionName;
+        if (!collectionName) {
+          ctx.body = { fields: [] };
+          return next();
+        }
 
-          const collection = ctx.db.getCollection(collectionName);
-          if (!collection) {
-            ctx.body = { fields: [] };
-            return next();
-          }
+        const collection = ctx.db.getCollection(collectionName);
+        if (!collection) {
+          ctx.body = { fields: [] };
+          return next();
+        }
 
-          const fields: any[] = [];
-          const allFields = collection.getFields();
-          for (const field of allFields) {
-            const opts = field.options || {};
-            // Skip internal NocoBase fields
-            if (['createdAt', 'updatedAt', 'createdById', 'updatedById'].includes(opts.name)) continue;
-            fields.push({
-              name: opts.name,
-              type: opts.type,
-              interface: opts.interface,
-              title: opts.uiSchema?.title || opts.name,
-              uiSchema: opts.uiSchema,
-              target: opts.target,
-              foreignKey: opts.foreignKey,
-              targetKey: opts.targetKey,
-            });
-          }
-
-          ctx.body = { collectionName, fields };
-          await next();
-        },
-
-        // GET /api/bw_workflow:listTargetOptions?target=bw_master_definition&labelField=name
-        // Returns { options: [{ value: id, label: name }, ...] } for belongsTo dropdowns
-        listTargetOptions: async (ctx: any, next: any) => {
-          const { target, labelField } = ctx.action?.params || {};
-          if (!target) {
-            ctx.body = { options: [] };
-            return next();
-          }
-
-          const repo = ctx.db.getRepository(target);
-          if (!repo) {
-            ctx.body = { options: [] };
-            return next();
-          }
-
-          const records = await repo.find({ paginate: false });
-          const label = labelField || 'name';
-          const targetCol = ctx.db.getCollection(target);
-          const pkAttr = targetCol?.model?.primaryKeyAttribute || 'id';
-
-          const options = records.map((r: any) => {
-            const raw = typeof r.toJSON === 'function' ? r.toJSON() : r;
-            return {
-              value: raw[pkAttr],
-              label: raw[label] || raw.name || raw.title || raw.nickname || String(raw[pkAttr]),
-            };
+        const fields: any[] = [];
+        const allFields = collection.getFields();
+        for (const field of allFields) {
+          const opts = field.options || {};
+          // Skip internal NocoBase fields
+          if (['createdAt', 'updatedAt', 'createdById', 'updatedById'].includes(opts.name)) continue;
+          fields.push({
+            name: opts.name,
+            type: opts.type,
+            interface: opts.interface,
+            title: opts.uiSchema?.title || opts.name,
+            uiSchema: opts.uiSchema,
+            target: opts.target,
+            foreignKey: opts.foreignKey,
+            targetKey: opts.targetKey,
           });
+        }
 
-          ctx.body = { options };
-          await next();
-        },
+        ctx.body = { collectionName, fields };
+        await next();
+      },
 
-        // ── Fetch the linked business record for an instance ────────────────
-        // GET /api/bw_workflow:getLinkedRecord?instanceId=<uuid>
-        getLinkedRecord: async (ctx: any, next: any) => {
-          const instanceId = ctx.action?.params?.instanceId;
-          if (!instanceId) {
-            ctx.throw(400, 'instanceId is required');
-          }
+      // GET /api/bw_workflow:listTargetOptions?target=bw_master_definition&labelField=name
+      // Returns { options: [{ value: id, label: name }, ...] } for belongsTo dropdowns
+      listTargetOptions: async (ctx: any, next: any) => {
+        const { target, labelField } = ctx.action?.params || {};
+        if (!target) {
+          ctx.body = { options: [] };
+          return next();
+        }
 
-          const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
-          const instance = await instanceRepo.findOne({
-            filter: { id: instanceId },
-            appends: ['definition', 'version', 'currentState', 'startedByUser', 'assignedGroup', 'assignedTo'],
-          });
-          if (!instance) {
-            ctx.throw(404, 'Instance not found');
-          }
+        const repo = ctx.db.getRepository(target);
+        if (!repo) {
+          ctx.body = { options: [] };
+          return next();
+        }
 
-          const collectionName = instance.get('collection_name');
-          const recordId = instance.get('record_id');
-          let linkedRecord = null;
+        const records = await repo.find({ paginate: false });
+        const label = labelField || 'name';
+        const targetCol = ctx.db.getCollection(target);
+        const pkAttr = targetCol?.model?.primaryKeyAttribute || 'id';
 
-          if (collectionName && recordId) {
-            const repo = ctx.db.getRepository(collectionName);
-            if (repo) {
-              linkedRecord = await repo.findOne({ filterByTk: recordId });
-              if (linkedRecord && typeof linkedRecord.toJSON === 'function') {
-                linkedRecord = linkedRecord.toJSON();
-              }
+        const options = records.map((r: any) => {
+          const raw = typeof r.toJSON === 'function' ? r.toJSON() : r;
+          return {
+            value: raw[pkAttr],
+            label: raw[label] || raw.name || raw.title || raw.nickname || String(raw[pkAttr]),
+          };
+        });
+
+        ctx.body = { options };
+        await next();
+      },
+
+      // ── Fetch the linked business record for an instance ────────────────
+      // GET /api/bw_workflow:getLinkedRecord?instanceId=<uuid>
+      getLinkedRecord: async (ctx: any, next: any) => {
+        const instanceId = ctx.action?.params?.instanceId;
+        if (!instanceId) {
+          ctx.throw(400, 'instanceId is required');
+        }
+
+        const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
+        const instance = await instanceRepo.findOne({
+          filter: { id: instanceId },
+          appends: ['definition', 'version', 'currentState', 'startedByUser', 'assignedGroup', 'assignedTo'],
+        });
+        if (!instance) {
+          ctx.throw(404, 'Instance not found');
+        }
+
+        const collectionName = instance.get('collection_name');
+        const recordId = instance.get('record_id');
+        let linkedRecord = null;
+
+        if (collectionName && recordId) {
+          const repo = ctx.db.getRepository(collectionName);
+          if (repo) {
+            linkedRecord = await repo.findOne({ filterByTk: recordId });
+            if (linkedRecord && typeof linkedRecord.toJSON === 'function') {
+              linkedRecord = linkedRecord.toJSON();
             }
           }
+        }
 
-          ctx.body = {
-            instance: typeof instance.toJSON === 'function' ? instance.toJSON() : instance,
-            linkedRecord,
-            collectionName,
-          };
-          await next();
-        },
+        ctx.body = {
+          instance: typeof instance.toJSON === 'function' ? instance.toJSON() : instance,
+          linkedRecord,
+          collectionName,
+        };
+        await next();
+      },
 
-        // ── Update the linked business record (two-way binding) ─────────────
-        // POST /api/bw_workflow:updateLinkedRecord
-        // Body: { instanceId, values: { field1: val1, ... } }
-        updateLinkedRecord: async (ctx: any, next: any) => {
-          const { instanceId, values } = ctx.action?.params?.values || ctx.request?.body || {};
-          if (!instanceId || !values) {
-            ctx.throw(400, 'instanceId and values are required');
-          }
+      // ── Update the linked business record (two-way binding) ─────────────
+      // POST /api/bw_workflow:updateLinkedRecord
+      // Body: { instanceId, values: { field1: val1, ... } }
+      updateLinkedRecord: async (ctx: any, next: any) => {
+        const { instanceId, values } = ctx.action?.params?.values || ctx.request?.body || {};
+        if (!instanceId || !values) {
+          ctx.throw(400, 'instanceId and values are required');
+        }
 
-          const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
-          const instance = await instanceRepo.findOne({ filter: { id: instanceId } });
-          if (!instance) {
-            ctx.throw(404, 'Instance not found');
-          }
+        const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
+        const instance = await instanceRepo.findOne({ filter: { id: instanceId } });
+        if (!instance) {
+          ctx.throw(404, 'Instance not found');
+        }
 
-          const collectionName = instance.get('collection_name') as string;
-          const recordId = instance.get('record_id') as string;
-          if (!collectionName || !recordId) {
-            ctx.throw(400, 'Instance has no linked collection');
-          }
+        const collectionName = instance.get('collection_name') as string;
+        const recordId = instance.get('record_id') as string;
+        if (!collectionName || !recordId) {
+          ctx.throw(400, 'Instance has no linked collection');
+        }
 
-          const repo = ctx.db.getRepository(collectionName);
-          if (!repo) {
-            ctx.throw(404, `Collection ${collectionName} not found`);
-          }
+        const repo = ctx.db.getRepository(collectionName);
+        if (!repo) {
+          ctx.throw(404, `Collection ${collectionName} not found`);
+        }
 
-          // Update the business record
-          await repo.update({ filterByTk: recordId, values });
+        // Update the business record
+        await repo.update({ filterByTk: recordId, values });
 
-          // Write audit trail
-          const auditRepo = ctx.db.getRepository('bw_runtime_audit');
-          if (auditRepo) {
-            const userId = ctx.state?.currentUser?.id;
-            await auditRepo
-              .create({
-                values: {
-                  instance_id: instanceId,
-                  event_type: 'record_updated',
-                  timestamp: new Date(),
-                  user_id: userId || null,
-                  details: { collection: collectionName, recordId, changedFields: Object.keys(values) },
-                },
-              })
-              .catch((e: any) => this.app.logger.debug(`[bw] audit write failed: ${e.message}`));
-          }
-
-          // Fetch updated record to return
-          let updated = await repo.findOne({ filterByTk: recordId });
-          if (updated && typeof updated.toJSON === 'function') {
-            updated = updated.toJSON();
-          }
-
-          ctx.body = { success: true, record: updated };
-          await next();
-        },
-
-        // ── Workflow flow data for visualization ────────────────────────────
-        // GET /api/bw_workflow:getFlowData?instanceId=<uuid>
-        // Now includes master transitions as the base graph, overlaid with runtime transition status.
-        getFlowData: async (ctx: any, next: any) => {
-          const instanceId = ctx.action?.params?.instanceId;
-          if (!instanceId) {
-            ctx.throw(400, 'instanceId is required');
-          }
-
-          const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
-          const instance = await instanceRepo.findOne({
-            filter: { id: instanceId },
-            appends: ['definition', 'version', 'currentState', 'assignedGroup', 'assignedTo'],
-          });
-          if (!instance) {
-            ctx.throw(404, 'Instance not found');
-          }
-
-          const versionId = instance.get('version_id');
-          const currentStateId = instance.get('current_state_id');
-
-          // Fetch all states for this version (ordered by sequence)
-          const stateRepo = ctx.db.getRepository('bw_master_state');
-          const states = await stateRepo.find({
-            filter: { version_id: versionId },
-            sort: ['sequence'],
-          });
-
-          // Fetch design-time master transitions for the full graph structure
-          const masterTransRepo = ctx.db.getRepository('bw_master_transition');
-          let masterTransitions: any[] = [];
-          if (masterTransRepo) {
-            masterTransitions = await masterTransRepo.find({
-              filter: { version_id: versionId },
-              appends: ['fromState', 'toState'],
-            });
-          }
-
-          // Fetch runtime transitions for this instance
-          const transitionRepo = ctx.db.getRepository('bw_runtime_state_transition');
-          const transitions = await transitionRepo.find({
-            filter: { instance_id: instanceId },
-            sort: ['createdAt'],
-            appends: ['fromState', 'toState', 'user'],
-          });
-
-          // Determine completed state IDs from runtime transitions
-          const completedStateIds = new Set<string>();
-          for (const t of transitions) {
-            const fromId = t.get('from_state_id');
-            if (fromId) completedStateIds.add(String(fromId));
-          }
-
-          const stateNodes = states.map((s: any) => {
-            const raw = typeof s.toJSON === 'function' ? s.toJSON() : s;
-            const stateId = String(raw.id);
-            let status: 'completed' | 'current' | 'pending' = 'pending';
-            if (stateId === String(currentStateId)) status = 'current';
-            else if (completedStateIds.has(stateId)) status = 'completed';
-            return { ...raw, status };
-          });
-
-          const transitionEdges = transitions.map((t: any) => (typeof t.toJSON === 'function' ? t.toJSON() : t));
-
-          // Master transition edges (design-time graph structure)
-          const masterEdges = masterTransitions.map((t: any) => (typeof t.toJSON === 'function' ? t.toJSON() : t));
-
-          ctx.body = {
-            instance: typeof instance.toJSON === 'function' ? instance.toJSON() : instance,
-            states: stateNodes,
-            transitions: transitionEdges,
-            masterTransitions: masterEdges,
-            currentStateId,
-          };
-          await next();
-        },
-
-        // ── UI Config: get field config for a version + collection ──────────
-        // GET /api/bw_workflow:getUiConfig?versionId=<uuid>&collectionName=<name>
-        getUiConfig: async (ctx: any, next: any) => {
-          const { versionId, collectionName } = ctx.action?.params || {};
-          if (!versionId || !collectionName) {
-            ctx.throw(400, 'versionId and collectionName are required');
-          }
-
-          const repo = ctx.db.getRepository('bw_workflow_ui_config');
-          if (!repo) {
-            ctx.body = { configs: [] };
-            return next();
-          }
-
-          const configs = await repo.find({
-            filter: { version_id: versionId, collection_name: collectionName },
-            sort: ['sort_order'],
-          });
-
-          ctx.body = {
-            configs: configs.map((c: any) => (typeof c.toJSON === 'function' ? c.toJSON() : c)),
-          };
-          await next();
-        },
-
-        // ── UI Config: save (batch upsert) field config for a version ──────
-        // POST /api/bw_workflow:saveUiConfig
-        // Body: { versionId, collectionName, fields: [{ field_name, visible, sort_order, read_only, custom_label }] }
-        saveUiConfig: async (ctx: any, next: any) => {
-          const { versionId, collectionName, fields } = ctx.action?.params?.values || ctx.request?.body || {};
-          if (!versionId || !collectionName || !Array.isArray(fields)) {
-            ctx.throw(400, 'versionId, collectionName and fields[] are required');
-          }
-
-          const repo = ctx.db.getRepository('bw_workflow_ui_config');
-          if (!repo) {
-            ctx.throw(500, 'bw_workflow_ui_config collection not available');
-          }
-
-          // Remove existing configs for this version+collection, then re-insert
-          await repo.destroy({
-            filter: { version_id: versionId, collection_name: collectionName },
-          });
-
-          const created: any[] = [];
-          for (const f of fields) {
-            const record = await repo.create({
+        // Write audit trail
+        const auditRepo = ctx.db.getRepository('bw_runtime_audit');
+        if (auditRepo) {
+          const userId = ctx.state?.currentUser?.id;
+          await auditRepo
+            .create({
               values: {
-                version_id: versionId,
-                collection_name: collectionName,
-                field_name: f.field_name,
-                visible: f.visible ?? true,
-                sort_order: f.sort_order ?? 0,
-                read_only: f.read_only ?? false,
-                custom_label: f.custom_label || null,
+                instance_id: instanceId,
+                event_type: 'record_updated',
+                timestamp: new Date(),
+                user_id: userId || null,
+                details: { collection: collectionName, recordId, changedFields: Object.keys(values) },
               },
-            });
-            created.push(typeof record.toJSON === 'function' ? record.toJSON() : record);
-          }
+            })
+            .catch((e: any) => this.app.logger.debug(`[bw] audit write failed: ${e.message}`));
+        }
 
-          // Audit trail
-          const auditRepo = ctx.db.getRepository('bw_runtime_audit');
-          if (auditRepo) {
-            const userId = ctx.state?.currentUser?.id;
-            await auditRepo
-              .create({
-                values: {
-                  event_type: 'ui_config_updated',
-                  timestamp: new Date(),
-                  user_id: userId || null,
-                  details: { versionId, collectionName, fieldCount: fields.length },
-                },
-              })
-              .catch(() => {});
-          }
+        // Fetch updated record to return
+        let updated = await repo.findOne({ filterByTk: recordId });
+        if (updated && typeof updated.toJSON === 'function') {
+          updated = updated.toJSON();
+        }
 
-          ctx.body = { success: true, configs: created };
-          await next();
-        },
+        ctx.body = { success: true, record: updated };
+        await next();
+      },
 
-        // ── Master Transitions: design-time edges for a version ─────────────
-        // GET /api/bw_workflow:getMasterTransitions?versionId=<uuid>
-        getMasterTransitions: async (ctx: any, next: any) => {
-          const versionId = ctx.action?.params?.versionId;
-          if (!versionId) {
-            ctx.throw(400, 'versionId is required');
-          }
+      // ── Workflow flow data for visualization ────────────────────────────
+      // GET /api/bw_workflow:getFlowData?instanceId=<uuid>
+      // Now includes master transitions as the base graph, overlaid with runtime transition status.
+      getFlowData: async (ctx: any, next: any) => {
+        const instanceId = ctx.action?.params?.instanceId;
+        if (!instanceId) {
+          ctx.throw(400, 'instanceId is required');
+        }
 
-          const repo = ctx.db.getRepository('bw_master_transition');
-          if (!repo) {
-            ctx.body = { transitions: [] };
-            return next();
-          }
+        const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
+        const instance = await instanceRepo.findOne({
+          filter: { id: instanceId },
+          appends: ['definition', 'version', 'currentState', 'assignedGroup', 'assignedTo'],
+        });
+        if (!instance) {
+          ctx.throw(404, 'Instance not found');
+        }
 
-          const transitions = await repo.find({
+        const versionId = instance.get('version_id');
+        const currentStateId = instance.get('current_state_id');
+
+        // Fetch all states for this version (ordered by sequence)
+        const stateRepo = ctx.db.getRepository('bw_master_state');
+        const states = await stateRepo.find({
+          filter: { version_id: versionId },
+          sort: ['sequence'],
+        });
+
+        // Fetch design-time master transitions for the full graph structure
+        const masterTransRepo = ctx.db.getRepository('bw_master_transition');
+        let masterTransitions: any[] = [];
+        if (masterTransRepo) {
+          masterTransitions = await masterTransRepo.find({
             filter: { version_id: versionId },
             appends: ['fromState', 'toState'],
           });
+        }
 
-          ctx.body = {
-            transitions: transitions.map((t: any) => (typeof t.toJSON === 'function' ? t.toJSON() : t)),
-          };
-          await next();
-        },
+        // Fetch runtime transitions for this instance
+        const transitionRepo = ctx.db.getRepository('bw_runtime_state_transition');
+        const transitions = await transitionRepo.find({
+          filter: { instance_id: instanceId },
+          sort: ['createdAt'],
+          appends: ['fromState', 'toState', 'user'],
+        });
 
-        // ── Repair/Sync all linked records ──────────────────────────────────
-        // POST /api/bw_workflow:repairSync
-        // Scans all runtime instances and re-syncs bw_* fields to business records.
-        // Also reverse-syncs: finds business records with bw_workflow_instance_id
-        // and updates the runtime instance if needed.
-        repairSync: async (ctx: any, next: any) => {
-          const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
-          const results: any[] = [];
+        // Determine completed state IDs from runtime transitions
+        const completedStateIds = new Set<string>();
+        for (const t of transitions) {
+          const fromId = t.get('from_state_id');
+          if (fromId) completedStateIds.add(String(fromId));
+        }
 
-          // Phase 1: For each instance with valid collection_name + record_id,
-          // re-run writeBack
-          const allInstances = await instanceRepo.find({ paginate: false });
-          for (const inst of allInstances) {
-            const collectionName = inst.get('collection_name') as string;
-            const recordId = inst.get('record_id') as string;
-            const instanceId = inst.get('id') as string;
+        const stateNodes = states.map((s: any) => {
+          const raw = typeof s.toJSON === 'function' ? s.toJSON() : s;
+          const stateId = String(raw.id);
+          let status: 'completed' | 'current' | 'pending' = 'pending';
+          if (stateId === String(currentStateId)) status = 'current';
+          else if (completedStateIds.has(stateId)) status = 'completed';
+          return { ...raw, status };
+        });
 
-            if (!collectionName || !recordId) {
-              results.push({ instanceId, status: 'skipped', reason: 'no collection_name or record_id' });
-              continue;
-            }
+        const transitionEdges = transitions.map((t: any) => (typeof t.toJSON === 'function' ? t.toJSON() : t));
 
-            // Validate the record actually exists
-            const targetRepo = ctx.db.getRepository(collectionName);
-            if (!targetRepo) {
-              results.push({
-                instanceId,
-                collectionName,
-                status: 'skipped',
-                reason: `collection ${collectionName} not found`,
-              });
-              continue;
-            }
+        // Master transition edges (design-time graph structure)
+        const masterEdges = masterTransitions.map((t: any) => (typeof t.toJSON === 'function' ? t.toJSON() : t));
 
-            const targetRecord = await targetRepo.findOne({ filterByTk: recordId }).catch(() => null);
-            if (!targetRecord) {
-              results.push({ instanceId, collectionName, recordId, status: 'skipped', reason: 'record not found' });
-              continue;
-            }
+        ctx.body = {
+          instance: typeof instance.toJSON === 'function' ? instance.toJSON() : instance,
+          states: stateNodes,
+          transitions: transitionEdges,
+          masterTransitions: masterEdges,
+          currentStateId,
+        };
+        await next();
+      },
 
-            // Re-run writeBack
-            try {
-              await (this as any).writeBackWorkflowFields(collectionName, recordId, inst);
-              results.push({ instanceId, collectionName, recordId, status: 'synced' });
-            } catch (e: any) {
-              results.push({ instanceId, collectionName, recordId, status: 'error', reason: e.message });
-            }
+      // ── UI Config: get field config for a version + collection ──────────
+      // GET /api/bw_workflow:getUiConfig?versionId=<uuid>&collectionName=<name>
+      getUiConfig: async (ctx: any, next: any) => {
+        const { versionId, collectionName } = ctx.action?.params || {};
+        if (!versionId || !collectionName) {
+          ctx.throw(400, 'versionId and collectionName are required');
+        }
+
+        const repo = ctx.db.getRepository('bw_workflow_ui_config');
+        if (!repo) {
+          ctx.body = { configs: [] };
+          return next();
+        }
+
+        const configs = await repo.find({
+          filter: { version_id: versionId, collection_name: collectionName },
+          sort: ['sort_order'],
+        });
+
+        ctx.body = {
+          configs: configs.map((c: any) => (typeof c.toJSON === 'function' ? c.toJSON() : c)),
+        };
+        await next();
+      },
+
+      // ── UI Config: save (batch upsert) field config for a version ──────
+      // POST /api/bw_workflow:saveUiConfig
+      // Body: { versionId, collectionName, fields: [{ field_name, visible, sort_order, read_only, custom_label }] }
+      saveUiConfig: async (ctx: any, next: any) => {
+        const { versionId, collectionName, fields } = ctx.action?.params?.values || ctx.request?.body || {};
+        if (!versionId || !collectionName || !Array.isArray(fields)) {
+          ctx.throw(400, 'versionId, collectionName and fields[] are required');
+        }
+
+        const repo = ctx.db.getRepository('bw_workflow_ui_config');
+        if (!repo) {
+          ctx.throw(500, 'bw_workflow_ui_config collection not available');
+        }
+
+        // Remove existing configs for this version+collection, then re-insert
+        await repo.destroy({
+          filter: { version_id: versionId, collection_name: collectionName },
+        });
+
+        const created: any[] = [];
+        for (const f of fields) {
+          const record = await repo.create({
+            values: {
+              version_id: versionId,
+              collection_name: collectionName,
+              field_name: f.field_name,
+              visible: f.visible ?? true,
+              sort_order: f.sort_order ?? 0,
+              read_only: f.read_only ?? false,
+              custom_label: f.custom_label || null,
+            },
+          });
+          created.push(typeof record.toJSON === 'function' ? record.toJSON() : record);
+        }
+
+        // Audit trail
+        const auditRepo = ctx.db.getRepository('bw_runtime_audit');
+        if (auditRepo) {
+          const userId = ctx.state?.currentUser?.id;
+          await auditRepo
+            .create({
+              values: {
+                event_type: 'ui_config_updated',
+                timestamp: new Date(),
+                user_id: userId || null,
+                details: { versionId, collectionName, fieldCount: fields.length },
+              },
+            })
+            .catch(() => {});
+        }
+
+        ctx.body = { success: true, configs: created };
+        await next();
+      },
+
+      // ── Master Transitions: design-time edges for a version ─────────────
+      // GET /api/bw_workflow:getMasterTransitions?versionId=<uuid>
+      getMasterTransitions: async (ctx: any, next: any) => {
+        const versionId = ctx.action?.params?.versionId;
+        if (!versionId) {
+          ctx.throw(400, 'versionId is required');
+        }
+
+        const repo = ctx.db.getRepository('bw_master_transition');
+        if (!repo) {
+          ctx.body = { transitions: [] };
+          return next();
+        }
+
+        const transitions = await repo.find({
+          filter: { version_id: versionId },
+          appends: ['fromState', 'toState'],
+        });
+
+        ctx.body = {
+          transitions: transitions.map((t: any) => (typeof t.toJSON === 'function' ? t.toJSON() : t)),
+        };
+        await next();
+      },
+
+      // ── Repair/Sync all linked records ──────────────────────────────────
+      // POST /api/bw_workflow:repairSync
+      // Scans all runtime instances and re-syncs bw_* fields to business records.
+      // Also reverse-syncs: finds business records with bw_workflow_instance_id
+      // and updates the runtime instance if needed.
+      repairSync: async (ctx: any, next: any) => {
+        const instanceRepo = ctx.db.getRepository('bw_runtime_instance');
+        const results: any[] = [];
+
+        // Phase 1: For each instance with valid collection_name + record_id,
+        // re-run writeBack
+        const allInstances = await instanceRepo.find({ paginate: false });
+        for (const inst of allInstances) {
+          const collectionName = inst.get('collection_name') as string;
+          const recordId = inst.get('record_id') as string;
+          const instanceId = inst.get('id') as string;
+
+          if (!collectionName || !recordId) {
+            results.push({ instanceId, status: 'skipped', reason: 'no collection_name or record_id' });
+            continue;
           }
 
-          // Phase 2: Find orphaned business records (bw_workflow_instance_id set
-          // but the referenced instance doesn't exist) — scan known collections
-          const collectionsRepo = ctx.db.getRepository('collections');
-          if (collectionsRepo) {
-            const userCollections = await collectionsRepo.find({ paginate: false });
-            for (const col of userCollections) {
-              const cn = col.get('name') as string;
-              if (!cn || cn.startsWith('bw_')) continue;
-              const collection = ctx.db.getCollection(cn);
-              if (!collection || !collection.getField('bw_workflow_instance_id')) continue;
+          // Validate the record actually exists
+          const targetRepo = ctx.db.getRepository(collectionName);
+          if (!targetRepo) {
+            results.push({
+              instanceId,
+              collectionName,
+              status: 'skipped',
+              reason: `collection ${collectionName} not found`,
+            });
+            continue;
+          }
 
-              const bizRepo = ctx.db.getRepository(cn);
-              if (!bizRepo) continue;
+          const targetRecord = await targetRepo.findOne({ filterByTk: recordId }).catch(() => null);
+          if (!targetRecord) {
+            results.push({ instanceId, collectionName, recordId, status: 'skipped', reason: 'record not found' });
+            continue;
+          }
 
-              // Find records with a bw_workflow_instance_id
-              const orphanRecords = await bizRepo
-                .find({
-                  filter: { bw_workflow_instance_id: { $ne: null } },
-                  paginate: false,
-                })
-                .catch(() => []);
+          // Re-run writeBack
+          try {
+            await (this as any).writeBackWorkflowFields(collectionName, recordId, inst);
+            results.push({ instanceId, collectionName, recordId, status: 'synced' });
+          } catch (e: any) {
+            results.push({ instanceId, collectionName, recordId, status: 'error', reason: e.message });
+          }
+        }
 
-              for (const rec of orphanRecords) {
-                const bwInstanceId = rec.get('bw_workflow_instance_id') as string;
-                if (!bwInstanceId) continue;
+        // Phase 2: Find orphaned business records (bw_workflow_instance_id set
+        // but the referenced instance doesn't exist) — scan known collections
+        const collectionsRepo = ctx.db.getRepository('collections');
+        if (collectionsRepo) {
+          const userCollections = await collectionsRepo.find({ paginate: false });
+          for (const col of userCollections) {
+            const cn = col.get('name') as string;
+            if (!cn || cn.startsWith('bw_')) continue;
+            const collection = ctx.db.getCollection(cn);
+            if (!collection || !collection.getField('bw_workflow_instance_id')) continue;
 
-                // Check if this instance exists
-                const linkedInstance = await instanceRepo.findOne({ filter: { id: bwInstanceId } }).catch(() => null);
-                if (linkedInstance) {
-                  // Instance exists — push writeBack again
-                  const rid = rec.get('id');
-                  try {
-                    await (this as any).writeBackWorkflowFields(cn, String(rid), linkedInstance);
-                    results.push({
-                      collectionName: cn,
-                      recordId: String(rid),
-                      instanceId: bwInstanceId,
-                      status: 'reverse-synced',
-                    });
-                  } catch (e: any) {
-                    results.push({
-                      collectionName: cn,
-                      recordId: String(rid),
-                      instanceId: bwInstanceId,
-                      status: 'reverse-error',
-                      reason: e.message,
-                    });
-                  }
-                } else {
+            const bizRepo = ctx.db.getRepository(cn);
+            if (!bizRepo) continue;
+
+            // Find records with a bw_workflow_instance_id
+            const orphanRecords = await bizRepo
+              .find({
+                filter: { bw_workflow_instance_id: { $ne: null } },
+                paginate: false,
+              })
+              .catch(() => []);
+
+            for (const rec of orphanRecords) {
+              const bwInstanceId = rec.get('bw_workflow_instance_id') as string;
+              if (!bwInstanceId) continue;
+
+              // Check if this instance exists
+              const linkedInstance = await instanceRepo.findOne({ filter: { id: bwInstanceId } }).catch(() => null);
+              if (linkedInstance) {
+                // Instance exists — push writeBack again
+                const rid = rec.get('id');
+                try {
+                  await (this as any).writeBackWorkflowFields(cn, String(rid), linkedInstance);
                   results.push({
                     collectionName: cn,
-                    recordId: String(rec.get('id')),
+                    recordId: String(rid),
                     instanceId: bwInstanceId,
-                    status: 'orphaned',
-                    reason: 'instance does not exist',
+                    status: 'reverse-synced',
+                  });
+                } catch (e: any) {
+                  results.push({
+                    collectionName: cn,
+                    recordId: String(rid),
+                    instanceId: bwInstanceId,
+                    status: 'reverse-error',
+                    reason: e.message,
                   });
                 }
+              } else {
+                results.push({
+                  collectionName: cn,
+                  recordId: String(rec.get('id')),
+                  instanceId: bwInstanceId,
+                  status: 'orphaned',
+                  reason: 'instance does not exist',
+                });
               }
             }
           }
+        }
 
-          ctx.body = { success: true, results };
-          await next();
-        },
-
-        // ── Execute a state transition ──────────────────────────────────────
-        // POST /api/bw_workflow:executeTransition
-        // Body: { instanceId, toStateId, comment?, triggerType? }
-        executeTransition: async (ctx: any, next: any) => {
-          const body = ctx.action?.params?.values || ctx.request?.body || {};
-          const { instanceId, toStateId, comment, triggerType } = body;
-
-          if (!instanceId || !toStateId) {
-            ctx.throw(400, 'instanceId and toStateId are required');
-          }
-
-          const userId = ctx.state?.currentUser?.id;
-          const result = await this.transitionEngine.executeTransition({
-            instanceId,
-            toStateId,
-            userId,
-            comment,
-            triggerType: triggerType || 'user',
-          });
-
-          if (!result.success) {
-            ctx.throw(400, result.error);
-          }
-
-          // Trigger writeBack to business record
-          if (result.instance) {
-            const collectionName = result.instance.collection_name;
-            const recordId = result.instance.record_id;
-            if (collectionName && recordId) {
-              try {
-                // Re-fetch as Sequelize model (writeBack uses .get())
-                const freshInst = await ctx.db
-                  .getRepository('bw_runtime_instance')
-                  .findOne({ filter: { id: instanceId } });
-                if (freshInst) {
-                  await (this as any).writeBackWorkflowFields(collectionName, String(recordId), freshInst);
-                }
-              } catch (e: any) {
-                this.app.logger.warn(`[bw] executeTransition writeBack failed: ${e.message}`);
-              }
-            }
-          }
-
-          ctx.body = result;
-          await next();
-        },
-
-        // ── Get available transitions for an instance ───────────────────────
-        // GET /api/bw_workflow:getAvailableTransitions?instanceId=<uuid>
-        getAvailableTransitions: async (ctx: any, next: any) => {
-          const instanceId = ctx.action?.params?.instanceId;
-          if (!instanceId) {
-            ctx.throw(400, 'instanceId is required');
-          }
-
-          const transitions = await this.transitionEngine.getAvailableTransitions(instanceId);
-          ctx.body = { transitions };
-          await next();
-        },
-
-        // ── Toggle instance lock (Kill Switch) ─────────────────────────────
-        // POST /api/bw_workflow:toggleLock
-        // Body: { instanceId, locked: true|false }
-        toggleLock: async (ctx: any, next: any) => {
-          const body = ctx.action?.params?.values || ctx.request?.body || {};
-          const { instanceId, locked } = body;
-
-          if (!instanceId || locked === undefined) {
-            ctx.throw(400, 'instanceId and locked are required');
-          }
-
-          const userId = ctx.state?.currentUser?.id;
-          const result = await this.transitionEngine.toggleLock(instanceId, !!locked, userId);
-
-          if (!result.success) {
-            ctx.throw(400, result.error);
-          }
-
-          ctx.body = result;
-          await next();
-        },
-
-        // ── Link Workflow to Collection ─────────────────────────────────────
-        // POST /api/bw_workflow:linkWorkflow
-        // Body: { collectionName, definitionId }
-        // Called when a user adds a "Business Workflow" field to a collection.
-        // Injects all bw_* fields and registers auto-sync hooks.
-        linkWorkflow: async (ctx: any, next: any) => {
-          const body = ctx.action?.params?.values || ctx.request?.body || {};
-          const { collectionName, definitionId } = body;
-
-          if (!collectionName) {
-            ctx.throw(400, 'collectionName is required');
-          }
-          if (!definitionId) {
-            ctx.throw(400, 'definitionId is required');
-          }
-
-          // Verify the definition exists
-          const defRepo = ctx.db.getRepository('bw_master_definition');
-          if (defRepo) {
-            const def = await defRepo.findOne({ filter: { id: definitionId } });
-            if (!def) {
-              ctx.throw(404, `Workflow definition ${definitionId} not found`);
-            }
-          }
-
-          // Find the active version for this definition
-          const versionRepo = ctx.db.getRepository('bw_master_version');
-          let versionId: string | undefined;
-          if (versionRepo) {
-            const activeVersion = await versionRepo.findOne({
-              filter: { definition_id: definitionId, is_active: true },
-            });
-            if (activeVersion) {
-              versionId = String(activeVersion.get('id'));
-            }
-          }
-
-          // ── Persist the collection → definition link (definition-based binding) ──
-          // This is the single source of truth. It survives server restarts and
-          // does not depend on runtime instance data.
-          const linkRepo = ctx.db.getRepository('bw_collection_workflow_link');
-          if (linkRepo) {
-            const existing = await linkRepo.findOne({ filter: { collection_name: collectionName } }).catch(() => null);
-            if (existing) {
-              await linkRepo.update({
-                filter: { collection_name: collectionName },
-                values: { definition_id: definitionId, active_version_id: versionId || null },
-              });
-            } else {
-              await linkRepo.create({
-                values: {
-                  id: uid(),
-                  collection_name: collectionName,
-                  definition_id: definitionId,
-                  active_version_id: versionId || null,
-                },
-              });
-            }
-          }
-
-          // Inject all bw_* fields into the target collection
-          await this.injectWorkflowField(collectionName);
-
-          // Register auto-sync hooks for the collection
-          this.registerAutoSyncHookForCollection(collectionName, {
-            definitionId,
-            versionId: versionId || '',
-          });
-
-          this.app.logger.info(
-            `[bw] linkWorkflow: linked ${collectionName} → definition ${definitionId} (version=${
-              versionId || 'none'
-            }) — persisted to bw_collection_workflow_link`,
-          );
-
-          ctx.body = { success: true, collectionName, definitionId, versionId };
-          await next();
-        },
+        ctx.body = { success: true, results };
+        await next();
       },
+
+      // ── Execute a state transition ──────────────────────────────────────
+      // POST /api/bw_workflow:executeTransition
+      // Body: { instanceId, toStateId, comment?, triggerType? }
+      executeTransition: async (ctx: any, next: any) => {
+        const body = ctx.action?.params?.values || ctx.request?.body || {};
+        const { instanceId, toStateId, comment, triggerType } = body;
+
+        if (!instanceId || !toStateId) {
+          ctx.throw(400, 'instanceId and toStateId are required');
+        }
+
+        const userId = ctx.state?.currentUser?.id;
+        if (!userId) {
+          ctx.throw(401, 'Unauthorized: Missing user context');
+        }
+
+        const result = await this.transitionEngine.processTransition({
+          instanceId,
+          toStateId,
+          userId,
+          comment,
+          triggerType: triggerType || 'user',
+        });
+
+        if (!result.success) {
+          ctx.throw(400, result.error);
+        }
+
+        // Trigger writeBack to business record
+        if (result.instance) {
+          const collectionName = result.instance.collection_name;
+          const recordId = result.instance.record_id;
+          if (collectionName && recordId) {
+            try {
+              // Re-fetch as Sequelize model (writeBack uses .get())
+              const freshInst = await ctx.db
+                .getRepository('bw_runtime_instance')
+                .findOne({ filter: { id: instanceId } });
+              if (freshInst) {
+                await (this as any).writeBackWorkflowFields(collectionName, String(recordId), freshInst);
+              }
+            } catch (e: any) {
+              this.app.logger.warn(`[bw] executeTransition writeBack failed: ${e.message}`);
+            }
+          }
+        }
+
+        ctx.body = result;
+        await next();
+      },
+
+      // ── Get available transitions for an instance ───────────────────────
+      // GET /api/bw_workflow:getAvailableTransitions?instanceId=<uuid>
+      getAvailableTransitions: async (ctx: any, next: any) => {
+        const instanceId = ctx.action?.params?.instanceId;
+        if (!instanceId) {
+          ctx.throw(400, 'instanceId is required');
+        }
+        const userId = ctx.state?.currentUser?.id;
+        const transitions = await this.transitionEngine.getAvailableTransitions(instanceId);
+        const allowedTransitions = userId
+          ? await this.transitionEngine.getAllowedTransitionsForUser(instanceId, userId)
+          : [];
+        const allowedActions = allowedTransitions.map((t: any) => ({
+          id: t.transitionId,
+          name: t.name,
+        }));
+        ctx.body = { transitions, allowedActions };
+        await next();
+      },
+
+      // ── Toggle instance lock (Kill Switch) ─────────────────────────────
+      // POST /api/bw_workflow:toggleLock
+      // Body: { instanceId, locked: true|false }
+      toggleLock: async (ctx: any, next: any) => {
+        const body = ctx.action?.params?.values || ctx.request?.body || {};
+        const { instanceId, locked } = body;
+
+        if (!instanceId || locked === undefined) {
+          ctx.throw(400, 'instanceId and locked are required');
+        }
+
+        const userId = ctx.state?.currentUser?.id;
+        const result = await this.transitionEngine.toggleLock(instanceId, !!locked, userId);
+
+        if (!result.success) {
+          ctx.throw(400, result.error);
+        }
+
+        ctx.body = result;
+        await next();
+      },
+
+      // ── Link Workflow to Collection ─────────────────────────────────────
+      // POST /api/bw_workflow:linkWorkflow
+      // Body: { collectionName, definitionId }
+      // Called when a user adds a "Business Workflow" field to a collection.
+      // Injects all bw_* fields and registers auto-sync hooks.
+      linkWorkflow: async (ctx: any, next: any) => {
+        const body = ctx.action?.params?.values || ctx.request?.body || {};
+        const { collectionName, definitionId } = body;
+
+        if (!collectionName) {
+          ctx.throw(400, 'collectionName is required');
+        }
+        if (!definitionId) {
+          ctx.throw(400, 'definitionId is required');
+        }
+
+        // Verify the definition exists
+        const defRepo = ctx.db.getRepository('bw_master_definition');
+        if (defRepo) {
+          const def = await defRepo.findOne({ filter: { id: definitionId } });
+          if (!def) {
+            ctx.throw(404, `Workflow definition ${definitionId} not found`);
+          }
+        }
+
+        // Find the active version for this definition
+        const versionRepo = ctx.db.getRepository('bw_master_version');
+        let versionId: string | undefined;
+        if (versionRepo) {
+          const activeVersion = await versionRepo.findOne({
+            filter: { definition_id: definitionId, is_active: true },
+          });
+          if (activeVersion) {
+            versionId = String(activeVersion.get('id'));
+          }
+        }
+
+        // ── Persist the collection → definition link (definition-based binding) ──
+        // This is the single source of truth. It survives server restarts and
+        // does not depend on runtime instance data.
+        const linkRepo = ctx.db.getRepository('bw_collection_workflow_link');
+        if (linkRepo) {
+          const existing = await linkRepo.findOne({ filter: { collection_name: collectionName } }).catch(() => null);
+          if (existing) {
+            await linkRepo.update({
+              filter: { collection_name: collectionName },
+              values: { definition_id: definitionId, active_version_id: versionId || null },
+            });
+          } else {
+            await linkRepo.create({
+              values: {
+                id: uid(),
+                collection_name: collectionName,
+                definition_id: definitionId,
+                active_version_id: versionId || null,
+              },
+            });
+          }
+        }
+
+        // Inject all bw_* fields into the target collection
+        await this.injectWorkflowField(collectionName);
+
+        // Register auto-sync hooks for the collection
+        this.registerAutoSyncHookForCollection(collectionName, {
+          definitionId,
+          versionId: versionId || '',
+        });
+
+        this.app.logger.info(
+          `[bw] linkWorkflow: linked ${collectionName} → definition ${definitionId} (version=${
+            versionId || 'none'
+          }) — persisted to bw_collection_workflow_link`,
+        );
+
+        ctx.body = { success: true, collectionName, definitionId, versionId };
+        await next();
+      },
+    };
+
+    // Register bw_workflow as a custom resource.
+    // NocoBase routes it as /api/bw_workflow:actionName.
+    this.app.resourceManager.define({
+      name: 'bw_workflow',
+      actions: bwWorkflowActions,
     });
 
-    // All logged-in users can access these workflow APIs
-    this.app.acl.allow('bw_workflow', 'listCollections', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'getCollectionFields', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'listTargetOptions', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'getLinkedRecord', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'updateLinkedRecord', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'getFlowData', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'getUiConfig', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'saveUiConfig', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'getMasterTransitions', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'repairSync', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'executeTransition', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'getAvailableTransitions', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'toggleLock', 'loggedIn');
-    this.app.acl.allow('bw_workflow', 'linkWorkflow', 'loggedIn');
+    // All logged-in users can access these workflow APIs (authorization enforced inside engine).
+    this.app.acl.allow('bw_workflow', '*', 'loggedIn');
 
     // ── Auto-inject WorkflowPanelBlockModel into admin drawers ──────────────
     // The FlowModel persistence pipeline bypasses Sequelize hooks (hooks:false,
@@ -1145,6 +1156,20 @@ export class BusinessWorkflowServer extends Plugin {
       }
     });
 
+    // Keep runtime instance assignment in sync whenever a runtime task is created.
+    this.db.on('bw_runtime_task.afterCreate', async (task: any, options: any) => {
+      try {
+        // Avoid deadlocks: when task creation happens inside a transaction
+        // (e.g. processTransition), assignment sync is already handled there.
+        if (options?.transaction) {
+          return;
+        }
+        await this.syncInstanceAssignmentFromTask(task);
+      } catch (err: any) {
+        this.app.logger.warn(`[bw] bw_runtime_task.afterCreate sync failed: ${err.message}`);
+      }
+    });
+
     // ── Propagate definition edits to all linked business collection records ──
     // When a bw_master_definition row is saved (created or updated), bulk-write
     // the denormalized bw_definition_* columns on every business record that
@@ -1285,6 +1310,55 @@ export class BusinessWorkflowServer extends Plugin {
       },
       { tag: 'bw-sync-response-enrichment', after: 'restApi' },
     );
+  }
+
+  private async validateWorkflowConfig(): Promise<void> {
+    const health = await this.getWorkflowConfigHealth();
+    if (!health.valid) {
+      const messages = health.issues.map((i: any) => i.message).join('; ');
+      throw new Error(`Invalid workflow config: ${messages}`);
+    }
+  }
+
+  private async getWorkflowConfigHealth(): Promise<{ valid: boolean; issues: any[] }> {
+    const stateRepo = this.db.getRepository('bw_master_state');
+    const groupUserRepo = this.db.getRepository('bw_support_group_user');
+    if (!stateRepo || !groupUserRepo) {
+      return { valid: false, issues: [{ code: 'INVALID_STATE_CONFIG', message: 'Required repositories missing' }] };
+    }
+
+    const issues: any[] = [];
+    const states = await stateRepo.find({ paginate: false }).catch(() => []);
+
+    for (const s of states) {
+      const isEnd = !!s.get('is_end');
+      if (isEnd) continue;
+
+      const stateName = String(s.get('name') || s.get('id'));
+      const groupId = s.get('assigned_group_id');
+      if (!groupId) {
+        issues.push({
+          code: 'INVALID_STATE_CONFIG',
+          state: stateName,
+          message: `State "${stateName}" must have assigned_group_id`,
+        });
+        continue;
+      }
+
+      const members = await groupUserRepo
+        .find({ filter: { group_id: groupId }, paginate: false, limit: 1 })
+        .catch(() => []);
+      if (!members || members.length === 0) {
+        issues.push({
+          code: 'NO_GROUP_USERS',
+          state: stateName,
+          groupId: String(groupId),
+          message: `Invalid workflow config: Group for state "${stateName}" has no users`,
+        });
+      }
+    }
+
+    return { valid: issues.length === 0, issues };
   }
 
   async install() {
@@ -1515,6 +1589,7 @@ export class BusinessWorkflowServer extends Plugin {
   private async reloadWorkflowFieldInjections() {
     try {
       const seen = new Set<string>();
+      const missingCollections = new Set<string>();
 
       // Source 1: explicit definition-based links (definition-first binding)
       const linkRepo = this.db.getRepository('bw_collection_workflow_link');
@@ -1524,6 +1599,10 @@ export class BusinessWorkflowServer extends Plugin {
           const collectionName = link.get('collection_name') as string | undefined;
           if (collectionName && !seen.has(collectionName)) {
             seen.add(collectionName);
+            if (!this.db.getCollection(collectionName)) {
+              missingCollections.add(collectionName);
+              continue;
+            }
             await this.injectWorkflowField(collectionName);
             await this.injectRuntimeFields(collectionName);
           }
@@ -1538,6 +1617,13 @@ export class BusinessWorkflowServer extends Plugin {
           const collectionName = inst.get('collection_name') as string | undefined;
           if (collectionName && !seen.has(collectionName)) {
             seen.add(collectionName);
+            if (!this.db.getCollection(collectionName)) {
+              missingCollections.add(collectionName);
+              continue;
+            }
+            // Legacy instance-linked collections may miss definition association
+            // metadata; inject both definition + runtime fields for parity.
+            await this.injectWorkflowField(collectionName);
             await this.injectRuntimeFields(collectionName);
           }
         }
@@ -1546,6 +1632,9 @@ export class BusinessWorkflowServer extends Plugin {
       this.app.logger.info(
         `[bw] Reloaded workflow field injections for ${seen.size} collection(s): ${[...seen].join(', ')}`,
       );
+      if (missingCollections.size) {
+        this.app.logger.info(`[bw] Skipped injection for missing collection(s): ${[...missingCollections].join(', ')}`);
+      }
     } catch (err: any) {
       this.app.logger.error(`[bw] reloadWorkflowFieldInjections failed: ${err.message}`);
     }
@@ -2099,6 +2188,9 @@ export class BusinessWorkflowServer extends Plugin {
               ` (def=${definitionId}, ver=${versionId}, state=${startStateId})`,
           );
 
+          // Bootstrap first task + sync instance assignment from task ownership.
+          await this.transitionEngine.bootstrapActiveTaskForCurrentState(String(newInstance.get('id')));
+
           // ── Write back to business record ──────────────────────────────
           // guardKey was set synchronously before setImmediate — no need to re-add
           try {
@@ -2214,7 +2306,7 @@ export class BusinessWorkflowServer extends Plugin {
 
     const collection = this.db.getCollection(collectionName);
     if (!collection) {
-      this.app.logger.warn(`[bw] injectWorkflowField: collection not found: ${collectionName}`);
+      this.app.logger.debug(`[bw] injectWorkflowField skipped, collection not found: ${collectionName}`);
       return;
     }
 
@@ -2331,7 +2423,7 @@ export class BusinessWorkflowServer extends Plugin {
 
     const collection = this.db.getCollection(collectionName);
     if (!collection) {
-      this.app.logger.warn(`[bw] injectRuntimeFields: collection not found: ${collectionName}`);
+      this.app.logger.debug(`[bw] injectRuntimeFields skipped, collection not found: ${collectionName}`);
       return;
     }
 
@@ -2702,6 +2794,24 @@ export class BusinessWorkflowServer extends Plugin {
     } catch (err: any) {
       this.app.logger.error(`[bw] writeBackWorkflowFields failed for ${collectionName}#${recordId}: ${err.message}`);
     }
+  }
+
+  private async syncInstanceAssignmentFromTask(task: any): Promise<void> {
+    if (!task) return;
+
+    const instanceId = task.get('instance_id');
+    if (!instanceId) return;
+
+    const instanceRepo = this.db.getRepository('bw_runtime_instance');
+    if (!instanceRepo) return;
+
+    await instanceRepo.update({
+      filter: { id: instanceId },
+      values: {
+        assigned_group_id: task.get('assigned_group_id') || null,
+        assigned_to: task.get('assigned_to') || null,
+      },
+    });
   }
 
   private async seedFormSchemas() {
